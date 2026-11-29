@@ -2881,15 +2881,6 @@ function clampPopupToViewport(anchor, popup) {
     var summary = panel.querySelector('.user-preferences-summary');
     if (!summary || typeof summary.focus !== 'function') return;
     summary.focus({ preventScroll: true });
-    // WebKit can retain the hidden mobile summary through the first frame
-    // after closing or resizing. Restore once its visible layout is painted.
-    window.requestAnimationFrame(function () {
-      window.requestAnimationFrame(function () {
-        if (summary.isConnected && (!panel.open || !isMobileUserPreferencesViewport())) {
-          summary.focus({ preventScroll: true });
-        }
-      });
-    });
   }
 
   if (userPreferencesMobileQuery) {
@@ -2911,7 +2902,7 @@ function clampPopupToViewport(anchor, popup) {
       });
       panel.addEventListener('click', function (event) {
         if (event.target === panel && panel.open) {
-          closeUserPreferencesPanel(panel);
+          closeUserPreferencesPanel(panel, { restoreFocus: true });
         }
       });
       var mobileClose = panel.querySelector('.user-preferences-mobile-close');
@@ -3068,12 +3059,6 @@ function clampPopupToViewport(anchor, popup) {
   // Initialize from the server's resolved theme without saving it as a preference.
   syncThemeControls(document.documentElement.getAttribute('data-active-theme'));
 
-  // Catalogs use the same panel in the header. The footer remains the no-JS entry.
-  if (document.querySelector('[data-activity-page="catalog"]')) {
-    var panel = document.querySelector('.user-preferences-panel');
-    var headerSearch = document.querySelector('.site-header .header-search');
-    if (panel && headerSearch) headerSearch.before(panel);
-  }
   initUserPreferencesPanels();
   initUserPreferencesForms();
 })();
