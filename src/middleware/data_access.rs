@@ -33,8 +33,20 @@ impl DataAccess {
         (!self.is_blocked()).then_some(lease)
     }
 
+    /// Acquire exclusive access immediately without queuing behind active work.
+    pub(crate) fn try_exclusive(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        if self.is_blocked() {
+            return None;
+        }
+        let lease = Arc::clone(&self.lock).try_write_owned().ok()?;
+        (!self.is_blocked()).then_some(lease)
+    }
+
     /// Close admission and drain existing work, with a bounded wait.
     pub(crate) async fn exclusive(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        if let ready @ Some(_) = self.try_exclusive() {
+            return ready;
+        }
         if self.is_blocked() {
             return None;
         }

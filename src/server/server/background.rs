@@ -592,6 +592,87 @@ pub(super) async fn run_poll_vote_cleanup(
     }
 }
 
+/// Check for recovery work without closing admission. On the first pass, defer
+/// instead of queuing behind active work. A follow-up pass can drain if needed.
+async fn pending_fs_replay_tick(
+    bg: &DbPool,
+    upload_dir: &str,
+    data_access: &DataAccess,
+    maintenance_gate: &MaintenanceGate,
+    deferred: &mut bool,
+) {
+    let Some(probe_access) = data_access.try_read() else {
+        return;
+    };
+    let probe_pool = bg.clone();
+    let probe_dir = upload_dir.to_owned();
+    let probe = tokio::task::spawn_blocking(move || {
+        let _probe_access = probe_access;
+        crate::pending_fs::has_pending_fs_work(&probe_pool, &probe_dir)
+    })
+    .await;
+    match probe {
+        Ok(Ok(true)) => {}
+        Ok(Ok(false)) => {
+            *deferred = false;
+            return;
+        }
+        Ok(Err(error)) => {
+            tracing::warn!(target: "pending_fs", %error, "Could not check for filesystem recovery work; will retry");
+            return;
+        }
+        Err(error) => {
+            tracing::warn!(target: "pending_fs", %error, "Filesystem recovery probe task failed; will retry");
+            return;
+        }
+    }
+
+    let Ok(maintenance) = maintenance_gate.try_begin("Filesystem reconciliation") else {
+        return;
+    };
+    let access = match data_access.try_exclusive() {
+        Some(access) => access,
+        None if *deferred => {
+            let Some(access) = data_access.exclusive().await else {
+                return;
+            };
+            access
+        }
+        None => {
+            *deferred = true;
+            return;
+        }
+    };
+    *deferred = false;
+
+    let retry_pool = bg.clone();
+    let upload_dir = upload_dir.to_owned();
+    let task_result = tokio::task::spawn_blocking(move || {
+        let access_guard = access;
+        let _maintenance = maintenance;
+        // Uploads may have finished between the probe and the drain. Neither
+        // the probe nor its observations authorize changes to live state.
+        match crate::pending_fs::has_pending_fs_work(&retry_pool, &upload_dir) {
+            Ok(true) => {
+                if let Err(error) =
+                    crate::pending_fs::reconcile_pending_fs_ops(&retry_pool, &upload_dir)
+                {
+                    tracing::warn!(target: "pending_fs", %error, "periodic filesystem reconciliation left quarantined operations");
+                }
+            }
+            Ok(false) => {}
+            Err(error) => {
+                tracing::warn!(target: "pending_fs", %error, "Could not recheck filesystem recovery work; will retry");
+            }
+        }
+        drop(access_guard);
+    })
+    .await;
+    if let Err(error) = task_result {
+        tracing::warn!(target: "pending_fs", %error, "Periodic filesystem reconciliation blocking task failed");
+    }
+}
+
 /// Replay the finite pending-filesystem queue under maintenance and exclusive access.
 pub(super) async fn run_pending_fs_replay(
     bg: DbPool,
@@ -607,32 +688,16 @@ pub(super) async fn run_pending_fs_replay(
     loop {
         tokio::select! {
             _ = iv.tick() => {
-                let retry_pool = bg.clone();
-                let upload_dir = CONFIG.upload_dir.clone();
-                let Ok(maintenance) = maintenance_gate.try_begin("Filesystem reconciliation") else { continue; };
-                let Some(access) = data_access.exclusive().await else { continue; };
-                let task_result = tokio::task::spawn_blocking(move || {
-                    let access_guard = access;
-                    let _maintenance = maintenance;
-                    if let Err(error) = crate::pending_fs::reconcile_pending_fs_ops(
-                        &retry_pool,
-                        &upload_dir,
-                    ) {
-                        tracing::warn!(
-                            target: "pending_fs",
-                            error = %error,
-                            "periodic filesystem reconciliation left quarantined operations"
-                        );
+                let mut deferred = false;
+                pending_fs_replay_tick(&bg, &CONFIG.upload_dir, &data_access, &maintenance_gate, &mut deferred).await;
+                if deferred {
+                    // Several shared jobs run on minute boundaries too. Let
+                    // them (and transient uploads) finish before trying again.
+                    tokio::select! {
+                        () = tokio::time::sleep(Duration::from_secs(5)) => {}
+                        () = cancel_clone.cancelled() => { return; }
                     }
-                    drop(access_guard);
-                })
-                .await;
-                if let Err(error) = task_result {
-                    tracing::warn!(
-                        target: "pending_fs",
-                        error = %error,
-                        "Periodic filesystem reconciliation blocking task failed"
-                    );
+                    pending_fs_replay_tick(&bg, &CONFIG.upload_dir, &data_access, &maintenance_gate, &mut deferred).await;
                 }
             }
             () = cancel_clone.cancelled() => {
@@ -642,6 +707,10 @@ pub(super) async fn run_pending_fs_replay(
         }
     }
 }
+
+#[cfg(test)]
+#[path = "tests/pending_fs_replay.rs"]
+mod pending_fs_replay_tests;
 
 /// Evict unreferenced thumbnail and waveform cache files with shared data admission.
 pub(super) async fn run_thumb_cache_eviction(

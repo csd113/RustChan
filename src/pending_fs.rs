@@ -1544,6 +1544,38 @@ pub fn create_stage_root(upload_dir: &str, prefix: &str) -> Result<PathBuf> {
     Ok(stage_root)
 }
 
+/// Check for a journal entry or a staging entry without changing live state.
+/// A staging entry may still belong to an active upload until access is drained.
+///
+/// # Errors
+/// Returns an error if the journal or staging directory cannot be inspected.
+pub fn has_pending_fs_work(pool: &crate::db::DbPool, upload_dir: &str) -> Result<bool> {
+    let conn = pool.get().context("Check out pending filesystem journal")?;
+    let has_journal = conn
+        .query_row("SELECT EXISTS(SELECT 1 FROM pending_fs_ops)", [], |row| {
+            row.get::<_, bool>(0)
+        })
+        .context("Inspect pending filesystem journal")?;
+    drop(conn);
+    if has_journal {
+        return Ok(true);
+    }
+
+    let pending_root = Path::new(upload_dir).join(".pending");
+    let metadata = match std::fs::symlink_metadata(&pending_root) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(error) => return Err(error).context("Inspect pending upload staging root"),
+    };
+    anyhow::ensure!(metadata.is_dir(), "Invalid pending upload staging root");
+    let entry = std::fs::read_dir(pending_root)
+        .context("Read pending upload staging root")?
+        .next()
+        .transpose()
+        .context("Inspect pending upload staging entry")?;
+    Ok(entry.is_some())
+}
+
 /// Reconcile any pending filesystem operations left behind by a crash.
 ///
 /// # Errors

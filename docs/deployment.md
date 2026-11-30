@@ -174,6 +174,11 @@ database, backup, media, maintenance, and Tor operational state, but never
 software-update availability or update transactions. Monitor free disk space,
 logs, and failed jobs as well as readiness.
 
+Periodic filesystem recovery checks for journaled operations and leftover upload
+staging without closing request admission. If work persists while the server is
+busy, recovery can temporarily pause new requests to finish it safely. Startup still
+checks for crash leftovers before serving requests.
+
 ## Troubleshooting a server
 
 | Symptom | Check |
