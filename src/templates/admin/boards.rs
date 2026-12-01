@@ -1,6 +1,6 @@
 //! Board-directory and board-creation sections of the admin panel.
 
-use super::{board_settings_form_id, escape_html, AdminPanelViewModel};
+use super::{AdminPanelViewModel, board_settings_form_id, escape_html};
 use crate::models::Board;
 
 /// Renders the complete boards tab of the admin panel.

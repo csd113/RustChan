@@ -1033,12 +1033,11 @@ pub(crate) async fn parse_post_multipart(
                     | "poll_duration_value"
                     | "poll_duration_unit"
             )
-        }) {
-            if !seen_scalar_fields.insert(field_name.to_owned()) {
-                return Err(AppError::BadRequest(format!(
-                    "Duplicate posting field '{field_name}'."
-                )));
-            }
+        }) && !seen_scalar_fields.insert(field_name.to_owned())
+        {
+            return Err(AppError::BadRequest(format!(
+                "Duplicate posting field '{field_name}'."
+            )));
         }
         match field.name() {
             Some("_csrf") => {

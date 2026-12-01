@@ -1,7 +1,7 @@
 //! Preserve trusted-proxy transport decisions across equivalent header encodings.
 
 use super::forwarded_proto_is_https_with;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use axum::http::{HeaderMap, HeaderValue};
 
 #[test]

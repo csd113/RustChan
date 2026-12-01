@@ -5,7 +5,7 @@ use crate::models::{
     BannerAsset, BannerPlacement, BannerScope, BannerTargetType, Board, BoardBannerMode,
 };
 use anyhow::{Context as _, Result};
-use image::{imageops::FilterType, DynamicImage, GenericImageView as _, ImageFormat, ImageReader};
+use image::{DynamicImage, GenericImageView as _, ImageFormat, ImageReader, imageops::FilterType};
 use std::{
     io::Cursor,
     path::{Component, Path, PathBuf},

@@ -4,7 +4,7 @@ use crate::{
     theme::{builtin_theme, builtin_theme_rows},
 };
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 use std::collections::BTreeSet;
 
 /// Built-in themes enabled by installations predating featured themes.

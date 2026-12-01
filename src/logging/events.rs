@@ -609,14 +609,13 @@ fn rewrite_message(target: &str, file: Option<&str>, fields: &mut LogEventFields
         }
     }
 
-    if let Some(file) = file {
-        if (is_external_source(file) || is_tor_target(target)) && is_tor_component(component) {
-            if let Some(msg) = fields.message.as_mut() {
-                if !msg.starts_with("Tor ") {
-                    *msg = format!("Tor: {msg}");
-                }
-            }
-        }
+    if let Some(file) = file
+        && (is_external_source(file) || is_tor_target(target))
+        && is_tor_component(component)
+        && let Some(msg) = fields.message.as_mut()
+        && !msg.starts_with("Tor ")
+    {
+        *msg = format!("Tor: {msg}");
     }
 }
 

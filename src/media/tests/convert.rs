@@ -1,6 +1,6 @@
 //! Cross-platform publication regression for the PNG-if-smaller path.
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 
 /// A successful smaller WebP must publish rather than silently retain the PNG.
 #[test]

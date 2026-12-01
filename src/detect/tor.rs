@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 // Arti onion service
 
-use arti_client::{config::TorClientConfigBuilder, TorClient};
+use arti_client::{TorClient, config::TorClientConfigBuilder};
 use dashmap::DashMap;
 use futures::StreamExt as _;
 use std::sync::LazyLock;
@@ -15,7 +15,7 @@ use tokio::net::TcpStream;
 use tokio::sync::RwLock;
 use tokio_util::sync::CancellationToken;
 use tor_cell::relaycell::msg::Connected;
-use tor_hsservice::{config::OnionServiceConfigBuilder, handle_rend_requests, HsId, StreamRequest};
+use tor_hsservice::{HsId, StreamRequest, config::OnionServiceConfigBuilder, handle_rend_requests};
 
 /// Explicit service lifecycle, independent of address and log text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

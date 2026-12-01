@@ -9,8 +9,8 @@ pub(crate) use uploads::{
 };
 
 use uploads::{
-    build_pending_upload_op, finalize_pending_uploads, process_uploads, ProcessedUploads,
-    UploadConfig,
+    ProcessedUploads, UploadConfig, build_pending_upload_op, finalize_pending_uploads,
+    process_uploads,
 };
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
@@ -242,15 +242,16 @@ fn revalidate_posting_policy(
             "Board posting settings changed. Reload the board and try again.".into(),
         ));
     }
-    if !context.is_admin && current.post_cooldown_secs > 0 {
-        if let Some(seconds) = db::get_seconds_since_last_post(conn, current.id, ip_hash)? {
-            let remaining = current.post_cooldown_secs.saturating_sub(seconds);
-            if remaining > 0 {
-                return Err(AppError::BadRequest(format!(
-                    "Please wait {remaining} more second{} before posting again.",
-                    if remaining == 1 { "" } else { "s" }
-                )));
-            }
+    if !context.is_admin
+        && current.post_cooldown_secs > 0
+        && let Some(seconds) = db::get_seconds_since_last_post(conn, current.id, ip_hash)?
+    {
+        let remaining = current.post_cooldown_secs.saturating_sub(seconds);
+        if remaining > 0 {
+            return Err(AppError::BadRequest(format!(
+                "Please wait {remaining} more second{} before posting again.",
+                if remaining == 1 { "" } else { "s" }
+            )));
         }
     }
     Ok(())
@@ -690,16 +691,15 @@ pub(super) fn submit_post(
 
     finalize_pending_uploads(pool, &upload_dir, &uploads, &redirect_url)?;
     enqueue_spam_check(job_queue, post_id, &ip_hash, body_text.len());
-    if prune_board_id.is_some() || pending_media_board.is_some() {
-        if let Err(error) = pool
+    if (prune_board_id.is_some() || pending_media_board.is_some())
+        && let Err(error) = pool
             .get()
             .map_err(anyhow::Error::new)
             .and_then(|notification_conn| {
                 job_queue.notify_persisted_thread_prune(&notification_conn)
             })
-        {
-            tracing::warn!(target: "workers", post_id, %error, "durable posting work will be discovered by worker polling");
-        }
+    {
+        tracing::warn!(target: "workers", post_id, %error, "durable posting work will be discovered by worker polling");
     }
     if let Some(prune_board_id) = prune_board_id {
         tracing::info!(

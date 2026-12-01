@@ -1,6 +1,6 @@
 //! Preserve admission safety for interrupted older updates without executing an updater.
 
-use anyhow::{ensure, Context as _};
+use anyhow::{Context as _, ensure};
 use parking_lot::Mutex;
 use serde::Deserialize;
 use std::{
@@ -179,8 +179,13 @@ fn terminal_journal(path: &Path, data: &Path) -> anyhow::Result<()> {
             )),
             "Unknown older update journal fields; preserve recovery evidence."
         );
-        ensure!(matches!(journal.phase.as_str(), "idle" | "succeeded" | "rolled_back" | "failed"),
-            "An older update or settings restart is unfinished. Preserve its state and backups; use the matching older version to complete recovery before upgrading.");
+        ensure!(
+            matches!(
+                journal.phase.as_str(),
+                "idle" | "succeeded" | "rolled_back" | "failed"
+            ),
+            "An older update or settings restart is unfinished. Preserve its state and backups; use the matching older version to complete recovery before upgrading."
+        );
     }
     Ok(())
 }
@@ -214,9 +219,15 @@ fn admit(data: &Path) -> anyhow::Result<Admission> {
         let origin_path = legacy.join("origin.json");
         if exists(&origin_path)? {
             let origin: Origin = read(&origin_path, data, 4096)?;
-            ensure!(origin.format == 1 && origin.phase == "ready"
-                && origin.metadata.keys().all(|key| matches!(key.as_str(), "program" | "version" | "sha256")),
-                "Older executable retention did not complete; preserve its state and recover the old installation first.");
+            ensure!(
+                origin.format == 1
+                    && origin.phase == "ready"
+                    && origin
+                        .metadata
+                        .keys()
+                        .all(|key| matches!(key.as_str(), "program" | "version" | "sha256")),
+                "Older executable retention did not complete; preserve its state and recover the old installation first."
+            );
         }
         terminal_journal(&legacy.join("status.json"), data)?;
         #[cfg(target_os = "linux")]
@@ -256,8 +267,10 @@ fn admit(data: &Path) -> anyhow::Result<Admission> {
                     && (record.phase != "running" || record.guardian.is_some()),
                 "Invalid older writer record; preserve recovery evidence."
             );
-            ensure!(record.phase == "stopped" || boot.is_some_and(|boot| boot != record.boot),
-                "An older writer's exit is uncertain. Keep recovery evidence and restart the host before upgrading.");
+            ensure!(
+                record.phase == "stopped" || boot.is_some_and(|boot| boot != record.boot),
+                "An older writer's exit is uncertain. Keep recovery evidence and restart the host before upgrading."
+            );
         }
     }
     terminal_journal(&data.join("runtime/settings-restart/status.json"), data)?;
@@ -277,7 +290,10 @@ mod tests;
 /// # Errors
 /// Rejects obsolete internal invocation, unsafe recovery evidence, or active older processes.
 pub fn check_legacy_state() -> anyhow::Result<()> {
-    ensure!(std::env::var_os("RUSTCHAN_INTERNAL_WRITER").is_none(), "The old internal updater launcher is unsupported. Stop the old launcher and start RustChan directly.");
+    ensure!(
+        std::env::var_os("RUSTCHAN_INTERNAL_WRITER").is_none(),
+        "The old internal updater launcher is unsupported. Stop the old launcher and start RustChan directly."
+    );
     ensure!(
         !std::env::var("RUSTCHAN_MANAGED").is_ok_and(|value| value == "1"),
         "Stop the old external updater and complete or recover any unfinished transaction. Remove RUSTCHAN_MANAGED from the launcher, then start RustChan directly with the same data directory."

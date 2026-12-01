@@ -22,8 +22,8 @@
 
 use anyhow::Result;
 use argon2::{
-    password_hash::{phc::PasswordHash, PasswordHasher as _, PasswordVerifier as _},
     Algorithm, Argon2, Params, Version,
+    password_hash::{PasswordHasher as _, PasswordVerifier as _, phc::PasswordHash},
 };
 use getrandom::SysRng;
 use rand_core::TryRng as _;

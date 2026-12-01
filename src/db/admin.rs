@@ -1,12 +1,12 @@
 pub use super::maintenance::{
-    attempt_db_repair, check_db_health, db_repair_aborted_for_backup_failure, get_db_size_bytes,
-    run_vacuum, run_wal_checkpoint, DbCheckResult, DbHealthReport, DbHealthSnapshot,
-    DbRepairBackup,
+    DbCheckResult, DbHealthReport, DbHealthSnapshot, DbRepairBackup, attempt_db_repair,
+    check_db_health, db_repair_aborted_for_backup_failure, get_db_size_bytes, run_vacuum,
+    run_wal_checkpoint,
 };
 
 use crate::models::{AdminSession, AdminUser, Ban, WordFilter};
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// Outcome of submitting a ban appeal.

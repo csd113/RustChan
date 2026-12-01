@@ -1,6 +1,6 @@
 //! Runtime health and dependency diagnostics for the admin panel.
 
-use super::{escape_html, AdminDetectionStatus, AdminPanelViewModel};
+use super::{AdminDetectionStatus, AdminPanelViewModel, escape_html};
 
 /// Renders the complete site-health section.
 pub(super) fn render(view: &AdminPanelViewModel<'_>) -> String {

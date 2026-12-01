@@ -1,6 +1,6 @@
 use crate::models::Thread;
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 
 /// Authoritative thread-state rejection for a reply or federated import.
 ///
@@ -524,13 +524,12 @@ pub(crate) fn create_thread_submission(
     let _timing = super::diagnostics::WriteTiming::begin(conn, "create_thread")?;
 
     let result: Result<PostCreationOutcome<(i64, i64, Option<i64>)>> = (|| {
-        if let Some(ip_hash) = post.ip_hash.as_deref() {
-            if let Some(existing) =
+        if let Some(ip_hash) = post.ip_hash.as_deref()
+            && let Some(existing) =
                 super::posts::get_post_submission(conn, submission_token, ip_hash, board_id)?
-            {
-                validate_submission_target(existing, None)?;
-                return Ok(PostCreationOutcome::Replayed(existing));
-            }
+        {
+            validate_submission_target(existing, None)?;
+            return Ok(PostCreationOutcome::Replayed(existing));
         }
 
         reject_conflicting_submission(conn, submission_token)?;
@@ -648,13 +647,12 @@ pub(crate) fn create_reply_submission(
     let _timing = super::diagnostics::WriteTiming::begin(conn, "create_reply")?;
 
     let result: Result<PostCreationOutcome<i64>> = (|| {
-        if let Some(ip_hash) = post.ip_hash.as_deref() {
-            if let Some(existing) =
+        if let Some(ip_hash) = post.ip_hash.as_deref()
+            && let Some(existing) =
                 super::posts::get_post_submission(conn, submission_token, ip_hash, post.board_id)?
-            {
-                validate_submission_target(existing, Some(post.thread_id))?;
-                return Ok(PostCreationOutcome::Replayed(existing));
-            }
+        {
+            validate_submission_target(existing, Some(post.thread_id))?;
+            return Ok(PostCreationOutcome::Replayed(existing));
         }
 
         if post.is_op {

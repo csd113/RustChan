@@ -2,7 +2,6 @@
 
 use axum_server::accept::Accept;
 use std::{
-    future::Future,
     io,
     pin::Pin,
     sync::Arc,

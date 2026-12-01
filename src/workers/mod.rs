@@ -9,12 +9,12 @@ mod thumb_cache;
 
 pub use media_jobs::cleanup_recovered_waveform_placeholders;
 pub(crate) use recovery::MEDIA_RECONCILE_BATCH;
-pub use recovery::{reconcile_media_job_states, MediaReconciliation};
+pub use recovery::{MediaReconciliation, reconcile_media_job_states};
 pub(crate) use thread_prune::{
-    normalize_legacy_thread_prune_jobs, reconcile_thread_prune_intents, ThreadPruneReconciliation,
-    THREAD_PRUNE_RECONCILE_BATCH,
+    THREAD_PRUNE_RECONCILE_BATCH, ThreadPruneReconciliation, normalize_legacy_thread_prune_jobs,
+    reconcile_thread_prune_intents,
 };
-pub use thumb_cache::{evict_thumb_cache, ThumbCacheEvictionReport};
+pub use thumb_cache::{ThumbCacheEvictionReport, evict_thumb_cache};
 
 use media_jobs::{generate_waveform, transcode_video};
 use thread_prune::prune_threads;
@@ -28,12 +28,12 @@ use serde::{Deserialize, Serialize};
 use std::num::NonZero;
 use std::process::Output;
 use std::process::Stdio;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use tokio::io::AsyncReadExt as _;
 use tokio::process::Command as TokioCommand;
 use tokio::sync::Notify;
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, error, warn};
 
@@ -791,20 +791,20 @@ fn recover_job_after_completion_error_once(
                      WHERE id = ?1 AND status = 'running'",
                     rusqlite::params![job_id, recovery_message],
                 )?;
-                if matches!(completion, JobCompletion::Done) {
-                    if let Some(identity) = media_identity {
-                        let _completed_posts = conn.execute(
-                            "UPDATE posts
+                if matches!(completion, JobCompletion::Done)
+                    && let Some(identity) = media_identity
+                {
+                    let _completed_posts = conn.execute(
+                        "UPDATE posts
                              SET media_processing_state = '', media_processing_error = NULL
                              WHERE id = ?1 AND file_path = ?2
                                AND media_processing_state IN (?3, 'running')",
-                            rusqlite::params![
-                                identity.post_id,
-                                identity.expected_source,
-                                crate::db::MEDIA_PROCESSING_PENDING
-                            ],
-                        )?;
-                    }
+                        rusqlite::params![
+                            identity.post_id,
+                            identity.expected_source,
+                            crate::db::MEDIA_PROCESSING_PENDING
+                        ],
+                    )?;
                 }
                 crate::db::JobFailureState::PermanentlyFailed
             }
@@ -858,7 +858,9 @@ fn resolved_completion_recovery(
 ) -> CompletionRecovery {
     match failure_state {
         Some(crate::db::JobFailureState::Retrying) => {
-            warn!("Worker {worker_id}: retained job #{job_id} for a bounded retry after its work failed");
+            warn!(
+                "Worker {worker_id}: retained job #{job_id} for a bounded retry after its work failed"
+            );
             CompletionRecovery::Resolved(Some(crate::db::JobFailureState::Retrying))
         }
         Some(crate::db::JobFailureState::PermanentlyFailed) => {
@@ -868,7 +870,9 @@ fn resolved_completion_recovery(
             CompletionRecovery::Resolved(Some(crate::db::JobFailureState::PermanentlyFailed))
         }
         None => {
-            warn!("Worker {worker_id}: job #{job_id} was already resolved while persisting completion");
+            warn!(
+                "Worker {worker_id}: job #{job_id} was already resolved while persisting completion"
+            );
             CompletionRecovery::Resolved(None)
         }
     }

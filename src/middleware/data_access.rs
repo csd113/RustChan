@@ -4,8 +4,8 @@
 )]
 //! Drainable access to the live database and its associated files.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::{future::Future, sync::Arc};
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// Shared ownership keeps detached blocking work inside the drain boundary.
@@ -33,8 +33,20 @@ impl DataAccess {
         (!self.is_blocked()).then_some(lease)
     }
 
+    /// Acquire exclusive access immediately without queuing behind active work.
+    pub(crate) fn try_exclusive(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        if self.is_blocked() {
+            return None;
+        }
+        let lease = Arc::clone(&self.lock).try_write_owned().ok()?;
+        (!self.is_blocked()).then_some(lease)
+    }
+
     /// Close admission and drain existing work, with a bounded wait.
     pub(crate) async fn exclusive(&self) -> Option<OwnedRwLockWriteGuard<()>> {
+        if let ready @ Some(_) = self.try_exclusive() {
+            return ready;
+        }
         if self.is_blocked() {
             return None;
         }

@@ -3,23 +3,23 @@ use super::archive::{
     prepare_saved_full_restore_archive, validate_full_restore_archive_layout,
 };
 use super::http::{
-    log_restore_upload_started, restore_auth_preflight, restore_error_redirect_target,
+    RestoreKind, log_restore_upload_started, restore_auth_preflight, restore_error_redirect_target,
     restore_failure_response, restore_start_response, restore_success_redirect_target,
     restore_upload_parse_response, stream_restore_upload_to_tempfile,
-    validate_saved_backup_reference, validate_streamed_restore_upload, RestoreKind,
+    validate_saved_backup_reference, validate_streamed_restore_upload,
 };
 use super::limits::copy_limited_with_total_budget;
 use super::safety::RESTORE_TOTAL_EXTRACTED_MAX_BYTES;
 use super::safety::{
-    create_staging_dir, remove_path_if_exists, validate_entry_path_under_prefix,
-    validate_restore_safe_entry_name, BANNER_RESTORE_ENTRY_MAX_BYTES,
+    BANNER_RESTORE_ENTRY_MAX_BYTES, create_staging_dir, remove_path_if_exists,
+    validate_entry_path_under_prefix, validate_restore_safe_entry_name,
 };
-use super::{archive, full_backup_dir, safety, RestoreSavedForm, SQLITE_HEADER};
+use super::{RestoreSavedForm, SQLITE_HEADER, archive, full_backup_dir, safety};
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
 use crate::handlers::admin::{
-    require_admin_post_origin_and_csrf, require_admin_session_sid, should_set_secure_cookie,
-    ADMIN_COOKIE_SAME_SITE, SESSION_COOKIE,
+    ADMIN_COOKIE_SAME_SITE, SESSION_COOKIE, require_admin_post_origin_and_csrf,
+    require_admin_session_sid, should_set_secure_cookie,
 };
 use crate::handlers::is_xml_http_request;
 use crate::middleware::AppState;
@@ -607,7 +607,8 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
                 restore_db_from_snapshot(live_conn, &db_snapshot, restore_label)
             {
                 return Err(AppError::Internal(anyhow::anyhow!(
-                    "{restore_label} failed and rollback failed: {error}; rollback error: {restore_error}; safety snapshot retained at {}", db_snapshot.display()
+                    "{restore_label} failed and rollback failed: {error}; rollback error: {restore_error}; safety snapshot retained at {}",
+                    db_snapshot.display()
                 )));
             }
             super::recovery::finish_restore()?;
@@ -649,7 +650,8 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
     let fresh_sid = new_session_id();
     let expires_at =
         restored_session_expiry(jiff::Timestamp::now().as_second(), CONFIG.session_duration)?;
-    let session_result = match db::create_session(live_conn, &fresh_sid, admin_id, expires_at) {
+
+    match db::create_session(live_conn, &fresh_sid, admin_id, expires_at) {
         Ok(()) => {
             tracing::info!(target: "admin", admin_id = admin_id, "{completion_log}");
             if let Err(error) = refresh_live_site_state_from_db(live_conn) {
@@ -665,8 +667,7 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
             warn!("{session_warning_log}: could not create session: {error}");
             Ok(String::new())
         }
-    };
-    session_result
+    }
 }
 
 #[cfg(unix)]
@@ -781,7 +782,8 @@ pub(in crate::server) async fn admin_restore(
             crate::config::configured_tor_hidden_service_keys_dir();
 
         let maintenance_guard = super::recovery::drain_operation(&state, maintenance_guard).await?;
-        let restore_result = crate::middleware::data_access::spawn_blocking({
+
+        crate::middleware::data_access::spawn_blocking({
             let pool = state.db.clone();
             move || -> Result<String> {
                 let _operation_guard = maintenance_guard;
@@ -843,8 +845,7 @@ pub(in crate::server) async fn admin_restore(
             }
         })
         .await
-        .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))?;
-        restore_result
+        .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))?
     }
     .await;
 
@@ -920,7 +921,8 @@ pub(in crate::server) async fn restore_saved_full_backup(
                 .map_err(|_error| AppError::NotFound("Backup file not found.".into()))?;
             let mut archive = zip::ZipArchive::new(std::io::BufReader::new(zip_file))
                 .map_err(|e| AppError::BadRequest(format!("Invalid zip: {e}")))?;
-            let restore_result = execute_full_restore(
+
+            execute_full_restore(
                 &mut live_conn,
                 admin_id,
                 &upload_dir,
@@ -932,8 +934,7 @@ pub(in crate::server) async fn restore_saved_full_backup(
                 "Restore-saved completed",
                 "Restore-saved",
                 "Restore-saved",
-            );
-            restore_result
+            )
         }
     })
     .await

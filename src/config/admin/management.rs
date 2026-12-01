@@ -1,7 +1,7 @@
 //! Dedicated storage visibility and secret rotation; never returns secret values.
 
 use super::{BTreeMap, Environment};
-use anyhow::{ensure, Context as _};
+use anyhow::{Context as _, ensure};
 
 /// Authenticated operator state with no existing secret or secret-derived hash.
 #[derive(Debug)]
@@ -85,7 +85,10 @@ pub fn snapshot() -> anyhow::Result<ManagementState> {
 /// Fails before mutation for environment overrides, invalid files or randomness/write errors.
 pub fn rotate_secret() -> anyhow::Result<()> {
     use rand_core::TryRng as _;
-    ensure!(std::env::var_os("CHAN_COOKIE_SECRET").is_none(), "CHAN_COOKIE_SECRET is externally managed; rotate it in the service environment and restart");
+    ensure!(
+        std::env::var_os("CHAN_COOKIE_SECRET").is_none(),
+        "CHAN_COOKIE_SECRET is externally managed; rotate it in the service environment and restart"
+    );
     let mut bytes = [0u8; 32];
     getrandom::SysRng
         .try_fill_bytes(&mut bytes)

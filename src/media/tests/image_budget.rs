@@ -1,7 +1,7 @@
 //! Controlled deadline checks without slow tests or unbounded media.
 
 use super::{BudgetWriter, ImageBudget};
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::io::Write as _;
 
 /// Expired budgets must refuse writes and clean any temporary image output.

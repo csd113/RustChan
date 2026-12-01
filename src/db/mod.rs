@@ -1,8 +1,8 @@
 //! Database access, schema management, and persistence helpers.
 
 use anyhow::{Context as _, Result};
-use rusqlite::params;
 use rusqlite::OptionalExtension as _;
+use rusqlite::params;
 use std::collections::HashSet;
 
 /// Transactional administrator credential workflows.
@@ -51,13 +51,13 @@ pub use banners::*;
 pub use boards::*;
 pub use fs_ops::*;
 pub use jobs::{
-    acknowledge_failed_background_jobs, background_job_summary, claim_next_job, complete_job,
-    complete_media_job_without_output_in_tx, complete_stale_media_job_in_tx, enqueue_job, fail_job,
-    fail_media_job_in_tx, finish_video_media_job_in_tx, finish_waveform_media_job_in_tx,
-    pending_job_count, persist_media_job, persist_thread_prune_intent, recent_background_jobs,
-    recover_interrupted_background_jobs, reject_media_job_at_capacity, BackgroundJobSummary,
-    InterruptedJobRecovery, JobFailureState, MediaJobFinish, MediaJobSchedule, RecentBackgroundJob,
-    ThreadPruneSchedule,
+    BackgroundJobSummary, InterruptedJobRecovery, JobFailureState, MediaJobFinish,
+    MediaJobSchedule, RecentBackgroundJob, ThreadPruneSchedule, acknowledge_failed_background_jobs,
+    background_job_summary, claim_next_job, complete_job, complete_media_job_without_output_in_tx,
+    complete_stale_media_job_in_tx, enqueue_job, fail_job, fail_media_job_in_tx,
+    finish_video_media_job_in_tx, finish_waveform_media_job_in_tx, pending_job_count,
+    persist_media_job, persist_thread_prune_intent, recent_background_jobs,
+    recover_interrupted_background_jobs, reject_media_job_at_capacity,
 };
 pub use posts::*;
 pub use setup::*;
@@ -227,15 +227,15 @@ pub fn paths_safe_to_delete(
             .optional()
             .context("Query file_hashes safe-delete candidate failed")?;
 
-        if let Some((file_path, _thumb_path)) = maybe_row {
-            if safe_set.contains(file_path.as_str()) {
-                conn.execute(
-                    "DELETE FROM file_hashes WHERE file_path = ?1",
-                    params![file_path],
-                )
-                .context("Delete stale file_hashes row failed")
-                .map(|_affected_rows| ())?;
-            }
+        if let Some((file_path, _thumb_path)) = maybe_row
+            && safe_set.contains(file_path.as_str())
+        {
+            conn.execute(
+                "DELETE FROM file_hashes WHERE file_path = ?1",
+                params![file_path],
+            )
+            .context("Delete stale file_hashes row failed")
+            .map(|_affected_rows| ())?;
         }
     }
 

@@ -1,6 +1,6 @@
 //! Page templates for board-level views.
 
-use crate::models::{Board, Pagination, Post, Thread, ThreadSummary, SEARCH_QUERY_MAX_CHARS};
+use crate::models::{Board, Pagination, Post, SEARCH_QUERY_MAX_CHARS, Thread, ThreadSummary};
 use crate::utils::sanitize::escape_html;
 use std::collections::{HashMap, HashSet};
 

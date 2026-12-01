@@ -35,13 +35,13 @@ mod widgets;
 pub mod wizard;
 
 use crossterm::{cursor, event, execute, terminal};
-use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
+use ratatui::backend::CrosstermBackend;
 use std::io::stdout;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
-use tokio::sync::{mpsc, Notify, RwLock};
+use tokio::sync::{Notify, RwLock, mpsc};
 
 pub use state::{ConsoleAction, ConsoleState, OperationRequest};
 pub use wizard::prompt_create_first_admin;
@@ -278,11 +278,24 @@ pub(super) fn print_plain(stats: &ChanStats) {
     );
     crate::logging::console_print_raw(&format!(
         "[RustChan] HTTP/HTTPS {} (external health unverified); DB {} logical / {} disk; sample age {age}; tasks {tasks}; media {} failed; Tor {}; onion {}{}\n",
-        if stats.runtime_ready { "BOUND" } else { "STARTING" },
-        widgets::fmt_bytes(stats.db_bytes), widgets::fmt_bytes(dashboard::database_footprint(stats)),
-        stats.operator.media_failed, stats.tor.phase.label(),
-        stats.onion_address.as_deref().map_or_else(|| "unavailable".to_owned(), telemetry::display_text),
-        if stats.collection_error.is_some() || stats.operator.error.is_some() { "; collection DEGRADED" } else { "" }
+        if stats.runtime_ready {
+            "BOUND"
+        } else {
+            "STARTING"
+        },
+        widgets::fmt_bytes(stats.db_bytes),
+        widgets::fmt_bytes(dashboard::database_footprint(stats)),
+        stats.operator.media_failed,
+        stats.tor.phase.label(),
+        stats
+            .onion_address
+            .as_deref()
+            .map_or_else(|| "unavailable".to_owned(), telemetry::display_text),
+        if stats.collection_error.is_some() || stats.operator.error.is_some() {
+            "; collection DEGRADED"
+        } else {
+            ""
+        }
     ));
 }
 

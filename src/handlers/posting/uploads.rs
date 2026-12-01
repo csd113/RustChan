@@ -1,6 +1,6 @@
 //! Upload validation, staged preparation, rollback, and durable finalization.
 
-use super::super::{TempUpload, LOG_TARGET as HANDLER_LOG_TARGET};
+use super::super::{LOG_TARGET as HANDLER_LOG_TARGET, TempUpload};
 use super::LOG_TARGET as POSTING_LOG_TARGET;
 use crate::{
     db,
@@ -20,13 +20,13 @@ pub(crate) fn classify_upload_error(error: anyhow::Error) -> AppError {
 
     match error.downcast_ref::<UploadRejection>() {
         Some(UploadRejection::TooLarge(message)) => {
-            return AppError::UploadTooLarge(message.clone())
+            return AppError::UploadTooLarge(message.clone());
         }
         Some(UploadRejection::Disallowed(message)) => {
-            return AppError::InvalidMediaType(message.clone())
+            return AppError::InvalidMediaType(message.clone());
         }
         Some(UploadRejection::SanitizationFailed(message)) => {
-            return AppError::BadRequest(message.clone())
+            return AppError::BadRequest(message.clone());
         }
         Some(UploadRejection::MalformedImageHeader(_) | UploadRejection::Malformed(_)) | None => {}
     }
@@ -452,12 +452,11 @@ impl ProcessedUploads {
         let mut cleanup_errors = Vec::new();
 
         if let Some(primary) = self.primary.as_ref().filter(|file| !file.dedup_reused) {
-            if !primary.thumb_path.is_empty() {
-                if let Err(error) =
+            if !primary.thumb_path.is_empty()
+                && let Err(error) =
                     crate::utils::files::delete_file_checked(upload_dir, &primary.thumb_path)
-                {
-                    cleanup_errors.push(error);
-                }
+            {
+                cleanup_errors.push(error);
             }
             match crate::utils::files::delete_file_checked(upload_dir, &primary.file_path) {
                 Ok(()) => {
@@ -471,12 +470,11 @@ impl ProcessedUploads {
             }
         }
 
-        if let Some(audio) = self.audio.as_ref().filter(|file| !file.dedup_reused) {
-            if let Err(error) =
+        if let Some(audio) = self.audio.as_ref().filter(|file| !file.dedup_reused)
+            && let Err(error) =
                 crate::utils::files::delete_file_checked(upload_dir, &audio.file_path)
-            {
-                cleanup_errors.push(error);
-            }
+        {
+            cleanup_errors.push(error);
         }
 
         if cleanup_errors.is_empty() {
@@ -539,40 +537,40 @@ fn build_upload_finalize_payload(
         );
     }
 
-    if let Some(file) = primary.as_deref_mut().filter(|file| !file.dedup_reused) {
-        if !file.thumb_path.is_empty() {
-            let staged_path = stage_dir.join(&file.thumb_path);
-            match std::fs::symlink_metadata(&staged_path) {
-                Ok(metadata) if metadata.file_type().is_file() => {
-                    optional_paths.push(file.thumb_path.clone());
-                    let _previous_value = artifact_sha256.insert(
-                        file.thumb_path.clone(),
-                        crate::pending_fs::staged_upload_artifact_sha256(
-                            stage_dir,
-                            &file.thumb_path,
-                            "optional",
-                        )
-                        .map_err(AppError::Internal)?,
-                    );
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    tracing::warn!(target: POSTING_LOG_TARGET,
-                        artifact = "optional_thumbnail",
-                        outcome = "omitted_before_commit",
-                        "generated thumbnail was absent; preserving upload without it"
-                    );
-                    file.thumb_path.clear();
-                }
-                Ok(_) => {
-                    return Err(AppError::Internal(anyhow::anyhow!(
-                        "Optional staged upload artifact is not a regular file"
-                    )));
-                }
-                Err(error) => {
-                    return Err(AppError::Internal(anyhow::anyhow!(
-                        "Optional staged upload artifact cannot be inspected: {error}"
-                    )));
-                }
+    if let Some(file) = primary.as_deref_mut().filter(|file| !file.dedup_reused)
+        && !file.thumb_path.is_empty()
+    {
+        let staged_path = stage_dir.join(&file.thumb_path);
+        match std::fs::symlink_metadata(&staged_path) {
+            Ok(metadata) if metadata.file_type().is_file() => {
+                optional_paths.push(file.thumb_path.clone());
+                let _previous_value = artifact_sha256.insert(
+                    file.thumb_path.clone(),
+                    crate::pending_fs::staged_upload_artifact_sha256(
+                        stage_dir,
+                        &file.thumb_path,
+                        "optional",
+                    )
+                    .map_err(AppError::Internal)?,
+                );
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                tracing::warn!(target: POSTING_LOG_TARGET,
+                    artifact = "optional_thumbnail",
+                    outcome = "omitted_before_commit",
+                    "generated thumbnail was absent; preserving upload without it"
+                );
+                file.thumb_path.clear();
+            }
+            Ok(_) => {
+                return Err(AppError::Internal(anyhow::anyhow!(
+                    "Optional staged upload artifact is not a regular file"
+                )));
+            }
+            Err(error) => {
+                return Err(AppError::Internal(anyhow::anyhow!(
+                    "Optional staged upload artifact cannot be inspected: {error}"
+                )));
             }
         }
     }
@@ -580,10 +578,9 @@ fn build_upload_finalize_payload(
     if primary
         .as_deref()
         .is_some_and(|primary| primary.thumb_path.is_empty())
+        && let Some(audio) = audio
     {
-        if let Some(audio) = audio {
-            audio.thumb_path.clear();
-        }
+        audio.thumb_path.clear();
     }
 
     let payload = (!relative_paths.is_empty()).then(|| crate::pending_fs::UploadFinalizePayload {
@@ -772,13 +769,12 @@ pub(super) fn process_uploads(
         payload,
     });
 
-    if let Some(pending) = pending_finalize.as_ref() {
-        if let Err(error) =
+    if let Some(pending) = pending_finalize.as_ref()
+        && let Err(error) =
             preflight_publish_directories(config.upload_dir, &pending.payload.relative_paths)
-        {
-            cleanup_unused_upload_stage(stage_root.as_deref());
-            return Err(AppError::Internal(error));
-        }
+    {
+        cleanup_unused_upload_stage(stage_root.as_deref());
+        return Err(AppError::Internal(error));
     }
 
     if pending_finalize.is_none() {

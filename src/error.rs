@@ -1,5 +1,5 @@
 use axum::{
-    http::{header, HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
 };
 use thiserror::Error;
@@ -59,12 +59,11 @@ pub enum AppError {
 // everything else to Internal (500).
 impl From<rusqlite::Error> for AppError {
     fn from(e: rusqlite::Error) -> Self {
-        if let rusqlite::Error::SqliteFailure(fe, _) = &e {
-            if fe.code == rusqlite::ErrorCode::DatabaseBusy
-                || fe.code == rusqlite::ErrorCode::DatabaseLocked
-            {
-                return Self::DbBusy;
-            }
+        if let rusqlite::Error::SqliteFailure(fe, _) = &e
+            && (fe.code == rusqlite::ErrorCode::DatabaseBusy
+                || fe.code == rusqlite::ErrorCode::DatabaseLocked)
+        {
+            return Self::DbBusy;
         }
         Self::Internal(e.into())
     }

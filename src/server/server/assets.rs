@@ -1,7 +1,7 @@
 //! Embedded static-asset handlers.
 
 use axum::{
-    http::{header, HeaderValue, StatusCode},
+    http::{HeaderValue, StatusCode, header},
     response::IntoResponse,
 };
 

@@ -1,6 +1,6 @@
 //! Protect lossless metadata stripping, orientation, and original-JPEG fallback.
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 
 /// Every EXIF orientation reaches full output and no-upscale thumbnails once.
 #[test]

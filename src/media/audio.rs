@@ -1,6 +1,6 @@
 //! Incremental PCM decoding and deterministic, bounded-memory waveform images.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use image::{Rgba, RgbaImage};
 #[path = "audio_mp4.rs"]
 pub(super) mod mp4;

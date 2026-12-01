@@ -7,7 +7,7 @@ use super::{
     telemetry::OperatorSnapshot,
     widgets,
 };
-use ratatui::{backend::TestBackend, Terminal};
+use ratatui::{Terminal, backend::TestBackend};
 use std::time::{Duration, Instant};
 
 #[test]

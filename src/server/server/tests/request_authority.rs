@@ -1,10 +1,10 @@
 //! Standard HTTP/2 authority must reach the shared CSRF guard unambiguously.
 
 use super::normalize_request_host;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use axum::{
     body::Body,
-    http::{header, HeaderValue, Request, Version},
+    http::{HeaderValue, Request, Version, header},
 };
 
 #[test]

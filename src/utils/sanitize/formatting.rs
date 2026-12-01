@@ -5,20 +5,22 @@
 /// Returns None for all other URLs.
 #[must_use]
 pub fn extract_video_embed(url: &str) -> Option<(&'static str, String)> {
-    if url.contains("youtube.com") || url.contains("youtu.be") {
-        if let Some(id) = extract_yt_id(url) {
-            return Some(("youtube", id));
-        }
+    if (url.contains("youtube.com") || url.contains("youtu.be"))
+        && let Some(id) = extract_yt_id(url)
+    {
+        return Some(("youtube", id));
     }
-    if url.contains("streamable.com/") {
-        if let Some(code) = extract_streamable_id(url) {
-            return Some(("streamable", code));
-        }
+    if url.contains("streamable.com/")
+        && let Some(code) = extract_streamable_id(url)
+    {
+        return Some(("streamable", code));
     }
-    if !url.contains("youtube.com") && !url.contains("youtu.be") && url.contains("/watch") {
-        if let Some(id) = extract_yt_id_from_watch_param(url) {
-            return Some(("youtube", id));
-        }
+    if !url.contains("youtube.com")
+        && !url.contains("youtu.be")
+        && url.contains("/watch")
+        && let Some(id) = extract_yt_id_from_watch_param(url)
+    {
+        return Some(("youtube", id));
     }
     None
 }

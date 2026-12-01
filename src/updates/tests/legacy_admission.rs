@@ -1,7 +1,7 @@
 //! Older recovery state must remain intact and continue excluding uncertain writers.
 
 use super::admit;
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use std::path::Path;
 
 fn fixture(data: &Path) -> Result<()> {

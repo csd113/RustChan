@@ -4,7 +4,7 @@
 
 use crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
 use std::sync::Arc;
-use tokio::sync::{mpsc, Notify};
+use tokio::sync::{Notify, mpsc};
 
 /// Terminal input vocabulary consumed by the console state machine.
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -444,12 +444,11 @@ pub(in crate::server) fn list_backup_files(dir: &Path, kind: BackupListKind) -> 
     let cache_key = backup_list_cache_key(dir, kind);
     let source_modified = current_source_modified(dir);
     let cached = { BACKUP_LIST_CACHE.lock().get(&cache_key).cloned() };
-    if let Some(entry) = cached {
-        if entry.generated_at.elapsed() <= BACKUP_LIST_CACHE_TTL
-            && entry.source_modified == source_modified
-        {
-            return entry.files;
-        }
+    if let Some(entry) = cached
+        && entry.generated_at.elapsed() <= BACKUP_LIST_CACHE_TTL
+        && entry.source_modified == source_modified
+    {
+        return entry.files;
     }
 
     let mut files = list_saved_backups(kind);

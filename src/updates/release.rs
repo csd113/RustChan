@@ -1,6 +1,6 @@
 //! Fixed-source, bounded release metadata. No artifacts are downloaded or executed.
 
-use anyhow::{ensure, Context as _};
+use anyhow::{Context as _, ensure};
 use semver::Version;
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

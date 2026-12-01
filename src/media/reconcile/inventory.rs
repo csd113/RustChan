@@ -1,6 +1,6 @@
 //! Bounded, lexical filesystem enumeration without repair or reference decisions.
 
-use super::{redacted_identifier, MediaCategory, ReconcileCursor};
+use super::{MediaCategory, ReconcileCursor, redacted_identifier};
 use anyhow::{Context as _, Result};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

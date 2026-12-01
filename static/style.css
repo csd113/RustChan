@@ -3482,7 +3482,7 @@ html:not([data-theme]) .error-page h1 { text-shadow: 0 0 14px rgba(255,34,68,0.5
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 14px;
+  min-height: calc(var(--preferences-trigger-height) + var(--preferences-bottom) + 4px);
   padding: 14px 16px;
   background: var(--bg-panel);
   border-top: 1px solid var(--border);
@@ -3492,16 +3492,10 @@ html:not([data-theme]) .error-page h1 { text-shadow: 0 0 14px rgba(255,34,68,0.5
 
 .site-footer-copy {
   margin: 0;
-}
-
-.site-footer-theme {
-  position: absolute;
-  right: 12px;
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
+  /* Keep even a long custom site name clear of the fixed trigger. */
+  max-width: calc(100% - 23rem);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .site-footer a { color: var(--green-dim); }
@@ -3642,22 +3636,14 @@ html:is([data-theme="aero"], [data-theme="neoncubicle"]) .board-nav-link.active 
 
   .site-footer {
     flex-direction: column;
-    gap: 8px;
-    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+    padding-bottom: calc(var(--preferences-bottom) + var(--preferences-trigger-height) + 8px);
   }
 
-  .site-footer-theme {
-    position: static;
-    top: auto;
-    right: auto;
-    transform: none;
-    width: 100%;
-    justify-content: center;
+  .site-footer-copy {
+    max-width: 100%;
   }
 
   #theme-picker-btn {
-    min-width: 0;
-    min-height: 42px;
     padding: 9px 13px;
     font-size: 0.8rem;
     border-radius: var(--theme-picker-radius, 0);
@@ -3720,12 +3706,6 @@ html:is([data-theme="aero"], [data-theme="neoncubicle"]) .board-nav-link.active 
   .catalog-thumb-wrap,
   .catalog-card-media {
     aspect-ratio: 16 / 10;
-  }
-
-  .site-footer-copy {
-    max-width: 100%;
-    text-align: center;
-    overflow-wrap: anywhere;
   }
 }
 
@@ -4099,7 +4079,6 @@ html[data-theme="aero"] .site-footer { background: linear-gradient(#f8fdff, #d9e
   html[data-theme="aero"] .post-meta { gap: 4px 7px; }
   html[data-theme="aero"] .site-name { white-space: normal; overflow-wrap: anywhere; }
   html[data-theme="aero"] .post-controls { flex-wrap: wrap; }
-  html[data-theme="aero"] .user-preferences-panel[open] .user-preferences-form { border-radius: 8px 8px 0 0; }
   html[data-theme="aero"] .compress-modal-box { padding-inline: 14px; max-height: calc(100svh - 24px); overflow-y: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -5578,7 +5557,27 @@ html[data-theme="forest"] [aria-disabled="true"] {
   box-shadow: none;
 }
 
-/* Theme Picker Widget */
+/* User Preferences */
+
+html:has(.site-footer-theme) {
+  /* A classic scrollbar must not move the dock between short and long pages. */
+  scrollbar-gutter: stable;
+  --preferences-left: max(12px, env(safe-area-inset-left));
+  --preferences-right: max(12px, env(safe-area-inset-right));
+  --preferences-bottom: max(8px, env(safe-area-inset-bottom));
+  --preferences-trigger-height: 38px;
+  --preferences-gap: 10px;
+}
+
+.site-footer-theme {
+  position: fixed;
+  inset: auto var(--preferences-right) var(--preferences-bottom) var(--preferences-left);
+  /* Above the new-replies pill, below the sticky header and other dialogs. */
+  z-index: 90;
+  display: grid;
+  justify-items: end;
+  pointer-events: none;
+}
 
 #theme-picker-btn {
   position: relative;
@@ -5590,8 +5589,8 @@ html[data-theme="forest"] [aria-disabled="true"] {
   font-size: 0.8rem;
   padding: 8px 12px;
   min-width: 0;
-  min-height: 38px;
-  display: inline-flex;
+  min-height: var(--preferences-trigger-height);
+  display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
@@ -5612,13 +5611,8 @@ html[data-theme="forest"] [aria-disabled="true"] {
 }
 
 .user-preferences-panel {
-  position: relative;
-}
-
-.site-footer-theme:not(:has(.user-preferences-panel)) { display: none; }
-
-@media (max-width: 900px), (hover: none) and (pointer: coarse) {
-  .site-header .user-preferences-panel { order: 3; }
+  max-width: 100%;
+  pointer-events: auto;
 }
 
 .user-preferences-summary {
@@ -5642,12 +5636,12 @@ html[data-theme="forest"] [aria-disabled="true"] {
 .user-preferences-noscript {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 10px);
+  bottom: calc(100% + var(--preferences-gap));
   z-index: 35;
   display: flex;
   flex-direction: column;
   gap: 0.7rem;
-  width: min(22rem, calc(100vw - 24px));
+  width: min(22rem, 100%);
   padding: 14px;
   background: var(--bg-panel);
   border: 1px solid var(--border-glow);
@@ -5656,20 +5650,16 @@ html[data-theme="forest"] [aria-disabled="true"] {
   border-radius: var(--theme-picker-panel-radius, var(--theme-picker-radius, 0));
   text-align: left;
   box-sizing: border-box;
-  max-height: calc(100vh - 24px);
-  overflow-y: auto;
+  /* Leave room for the sticky header, including its wrapped mobile layout
+     when JS is off and the measured header offset is unavailable. */
+  --preferences-clearance: calc(
+    max(var(--header-offset, 10rem), env(safe-area-inset-top)) +
+    var(--preferences-bottom) + var(--preferences-trigger-height) + 2 * var(--preferences-gap)
+  );
+  max-height: calc(100vh - var(--preferences-clearance));
+  max-height: calc(100dvh - var(--preferences-clearance));
+  overflow: auto;
   overscroll-behavior: contain;
-}
-
-.site-header .user-preferences-form {
-  top: calc(100% + 10px);
-  bottom: auto;
-  max-height: calc(100dvh - var(--header-offset, 58px) - 24px);
-}
-
-.user-preferences-noscript {
-  display: flex;
-  flex-direction: column;
 }
 
 html.no-js .user-preferences-form {
@@ -5780,63 +5770,26 @@ html[data-show-activity-badges="0"] .new-activity-badge {
 }
 
 @media (max-width: 700px) {
+  html:has(.site-footer-theme) { --preferences-trigger-height: 42px; }
+
   body.user-preferences-mobile-open {
     overflow: hidden;
   }
+
+  /* Let the backdrop cover navigation without moving the dock. */
+  html.js .site-footer-theme:has(.user-preferences-panel[open]) { z-index: 110; }
 
   html.js .user-preferences-panel[open]::before {
     content: "";
     position: fixed;
     inset: 0;
-    z-index: 34;
+    z-index: 19;
     background: rgba(0,0,0,0.42);
   }
 
-  html.js .user-preferences-panel[open] .user-preferences-summary {
-    visibility: hidden;
-  }
-
-  html.js .user-preferences-panel[open] .user-preferences-form {
-    position: fixed;
-    top: auto;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    inset-block-end: 0;
-    margin: 0 auto;
-    transform: translate3d(0, 0, 0);
-    width: 100%;
-    max-width: 30rem;
-    max-height: min(68vh, calc(100vh - max(20px, env(safe-area-inset-top))));
-    padding: 10px 16px calc(14px + env(safe-area-inset-bottom));
+  .user-preferences-form {
+    padding: 10px 16px 14px;
     gap: 0;
-    overflow-x: hidden;
-    border-right: 0;
-    border-bottom: 0;
-    border-left: 0;
-    border-radius: 18px 18px 0 0;
-    box-shadow: 0 -10px 34px rgba(0,0,0,0.58);
-  }
-
-  .site-header #theme-picker-btn {
-    min-height: 40px;
-    padding: 6px 10px;
-    font-size: 0.85rem;
-  }
-
-  @supports (height: 100svh) {
-    html.js .user-preferences-panel[open] .user-preferences-form {
-      max-height: min(68svh, calc(100svh - max(20px, env(safe-area-inset-top))));
-    }
-  }
-
-  .user-preferences-noscript {
-    position: static;
-    width: min(100%, 30rem);
-    max-height: none;
-    margin-top: 0.6rem;
-    padding: 12px;
-    box-shadow: none;
   }
 
   .user-preferences-mobile-close {
@@ -7278,9 +7231,9 @@ html.no-js .poll-option-actions {
 .new-replies-pill {
   border: 0;
   position: fixed;
-  bottom: 72px;
-  right: 20px;
-  z-index: 1200;
+  bottom: calc(var(--preferences-bottom) + var(--preferences-trigger-height) + var(--preferences-gap));
+  right: var(--preferences-right);
+  z-index: 80;
   background: var(--bg-panel);
   color: var(--green-bright);
   border: 1px solid var(--border-glow);
@@ -7305,8 +7258,6 @@ html.no-js .poll-option-actions {
 
 @media (max-width: 700px) {
   .new-replies-pill {
-    right: max(12px, env(safe-area-inset-right));
-    bottom: max(12px, env(safe-area-inset-bottom));
     font-size: 0.86rem;
     padding: 10px 16px;
   }

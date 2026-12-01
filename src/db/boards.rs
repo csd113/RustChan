@@ -1,6 +1,6 @@
 use crate::models::{Board, BoardAccessMode, BoardBannerMode};
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 use std::collections::{HashMap, HashSet};
 
 /// Stable ordering for all boards across safe-for-work and adult groups.

@@ -1,6 +1,6 @@
 use crate::config::CONFIG;
 use anyhow::{Context as _, Result};
-use image::{imageops::FilterType, DynamicImage, GenericImageView as _, ImageFormat};
+use image::{DynamicImage, GenericImageView as _, ImageFormat, imageops::FilterType};
 use std::path::{Path, PathBuf};
 
 /// Generated favicon files that may be served or backed up.
@@ -193,11 +193,11 @@ fn staging_dir_for(target_dir: &Path) -> PathBuf {
         .file_name()
         .and_then(|name| name.to_str())
         .unwrap_or("favicon");
-    let stage_dir = parent.join(format!(
+
+    parent.join(format!(
         ".{file_name}.stage.{}",
         uuid::Uuid::new_v4().simple()
-    ));
-    stage_dir
+    ))
 }
 
 /// Atomically publish a staged favicon directory and clean the previous set.
@@ -276,14 +276,15 @@ impl DirectoryCleanupGuard {
 
 impl Drop for DirectoryCleanupGuard {
     fn drop(&mut self) {
-        if self.active && self.path.exists() {
-            if let Err(error) = std::fs::remove_dir_all(&self.path) {
-                tracing::warn!(
-                    path = %self.path.display(),
-                    error = %error,
-                    "failed to remove favicon staging directory after error"
-                );
-            }
+        if self.active
+            && self.path.exists()
+            && let Err(error) = std::fs::remove_dir_all(&self.path)
+        {
+            tracing::warn!(
+                path = %self.path.display(),
+                error = %error,
+                "failed to remove favicon staging directory after error"
+            );
         }
     }
 }

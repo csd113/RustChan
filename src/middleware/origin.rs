@@ -1,7 +1,7 @@
 //! Browser provenance validation shared by mutation preflight and CSRF guards.
 
 use super::SecureCookieContext;
-use axum::http::{header, HeaderMap, Uri};
+use axum::http::{HeaderMap, Uri, header};
 
 /// Why request provenance could not establish the destination origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,10 +89,10 @@ fn parse_source(value: &str, origin: bool) -> Result<Uri, OriginRejection> {
 
 /// Reject malformed, duplicate, and explicit cross-site browser evidence.
 fn validate_origin_headers(headers: &HeaderMap) -> Result<(), OriginRejection> {
-    if let Some(origin) = singleton(headers, header::ORIGIN)? {
-        if origin != "null" {
-            let _source = parse_source(origin, true)?;
-        }
+    if let Some(origin) = singleton(headers, header::ORIGIN)?
+        && origin != "null"
+    {
+        let _source = parse_source(origin, true)?;
     }
     if let Some(referer) = singleton(headers, header::REFERER)? {
         let _source = parse_source(referer, false)?;

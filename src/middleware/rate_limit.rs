@@ -1,4 +1,4 @@
-use crate::config::{RateLimitPolicy, CONFIG};
+use crate::config::{CONFIG, RateLimitPolicy};
 use axum::{
     extract::Request,
     http::Method,
@@ -8,7 +8,7 @@ use axum::{
 use std::sync::LazyLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use super::{ip::extract_ip, RateTable};
+use super::{RateTable, ip::extract_ip};
 
 /// Browsing state is capped independently of action-specific request budgets.
 static RATE_TABLE: LazyLock<RateTable> = LazyLock::new(RateTable::default);

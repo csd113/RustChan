@@ -1,6 +1,6 @@
 //! Full-site and per-board backup sections of the admin panel.
 
-use super::{escape_html, format_file_size, AdminPanelViewModel};
+use super::{AdminPanelViewModel, escape_html, format_file_size};
 use crate::models::Board;
 
 /// Renders the complete backups tab of the admin panel.

@@ -3,8 +3,8 @@
 //! Codec reconstruction comes from `opus-pure`. This adapter preserves the
 //! container's explicit mapping and padding, including discrete-channel layouts.
 
-use anyhow::{ensure, Context as _, Result};
-use opus_pure::{OpusDecoder, MAX_PACKET_SAMPLES};
+use anyhow::{Context as _, Result, ensure};
+use opus_pure::{MAX_PACKET_SAMPLES, OpusDecoder};
 
 /// One decoder per coded mono/stereo stream, with explicit output-channel mapping.
 #[derive(Debug)]
@@ -237,11 +237,7 @@ fn normalize_self_delimited(data: &[u8], output: &mut Vec<u8>) -> Result<usize> 
     let samples_per_frame = if toc & 128 != 0 {
         120 << ((toc >> 3_i32) & 3)
     } else if toc & 0x60 == 0x60 {
-        if toc & 8 != 0 {
-            960
-        } else {
-            480
-        }
+        if toc & 8 != 0 { 960 } else { 480 }
     } else {
         *[480, 960, 1920, 2880]
             .get(usize::from((toc >> 3_i32) & 3))

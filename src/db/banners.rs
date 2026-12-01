@@ -3,7 +3,7 @@ use crate::{
     models::{BannerAsset, BannerScope, BannerTargetType},
 };
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 
 /// Shared projection used to decode a complete banner asset.
 const BANNER_SELECT_COLUMNS: &str = "ba.id, ba.scope_type, ba.board_id, b.short_name, \

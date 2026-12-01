@@ -1,24 +1,24 @@
 //! Ratatui rendering for every full-screen console surface.
 
+use super::ChanStats;
 use super::content::render_boards;
 use super::dialogs::render_dialog;
 use super::help::render_help;
 use super::logs::render_logs;
-pub use super::logs::{load_log_snapshot, LogSnapshot};
-use super::state::{terminal_is_usable, ConsoleState, NoticeSeverity, Screen};
+pub use super::logs::{LogSnapshot, load_log_snapshot};
+use super::state::{ConsoleState, NoticeSeverity, Screen, terminal_is_usable};
 use super::widgets::{
-    fmt_bytes, fmt_uptime, fmt_uptime_compact, format_number_compact, format_number_signed_compact,
-    panel, render_centered_state, render_label_rows, render_scrollable, stats_freshness,
-    status_style, status_value, StatusKind, ACCENT, DANGER, MUTED, SUCCESS, WARNING,
+    ACCENT, DANGER, MUTED, SUCCESS, StatusKind, WARNING, fmt_bytes, fmt_uptime, fmt_uptime_compact,
+    format_number_compact, format_number_signed_compact, panel, render_centered_state,
+    render_label_rows, render_scrollable, stats_freshness, status_style, status_value,
 };
-use super::ChanStats;
 use crate::config::CONFIG;
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Block, Borders, Paragraph, Tabs, Widget, Wrap};
-use ratatui::Frame;
 
 /// Smallest size that can retain useful hierarchy and interaction hints.
 const MIN_USEFUL_WIDTH: u16 = 44;

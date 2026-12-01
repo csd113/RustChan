@@ -13,15 +13,15 @@ use crate::{
     config::CONFIG,
     db::{self},
     error::{AppError, Result},
-    handlers::{is_xml_http_request, parse_post_multipart, posting, render, PostFormData},
-    middleware::{validate_csrf, validate_signed_csrf, AppState, SecureCookieContext},
-    models::{Board, Pagination, SearchQuery, SEARCH_QUERY_MAX_CHARS},
+    handlers::{PostFormData, is_xml_http_request, parse_post_multipart, posting, render},
+    middleware::{AppState, SecureCookieContext, validate_csrf, validate_signed_csrf},
+    models::{Board, Pagination, SEARCH_QUERY_MAX_CHARS, SearchQuery},
     templates,
     utils::crypto::{hash_ip, make_scoped_csrf_form_token, new_csrf_token, sha256_hex},
 };
 use axum::{
     extract::{Form, Multipart, Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -436,12 +436,11 @@ pub(super) fn identity_key(client_ip: &str, jar: &CookieJar) -> String {
         return client_ip.to_owned();
     }
 
-    if client_ip == "127.0.0.1" || client_ip == "::1" || client_ip == "unknown" {
-        if let Some(visitor_id) = jar.get(VISITOR_ID_COOKIE).map(Cookie::value) {
-            if !visitor_id.is_empty() {
-                return format!("visitor:{visitor_id}");
-            }
-        }
+    if (client_ip == "127.0.0.1" || client_ip == "::1" || client_ip == "unknown")
+        && let Some(visitor_id) = jar.get(VISITOR_ID_COOKIE).map(Cookie::value)
+        && !visitor_id.is_empty()
+    {
+        return format!("visitor:{visitor_id}");
     }
 
     client_ip.to_owned()

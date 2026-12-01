@@ -2,7 +2,7 @@
 
 mod tor;
 pub use tor::{
-    detect_tor, tor_status, tor_stream_token_identity, TorPhase, TorStatus, TOR_STREAM_TOKENS,
+    TOR_STREAM_TOKENS, TorPhase, TorStatus, detect_tor, tor_status, tor_stream_token_identity,
 };
 
 use std::process::{Command, Stdio};

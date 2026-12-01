@@ -1,5 +1,5 @@
 use anyhow::Result;
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, Default)]

@@ -1,11 +1,11 @@
 use super::access::can_view_board;
 use super::{
-    board_access_cookie_from_jar, db, load_board_access_context, templates, unlock_redirect_url,
-    user_preferences_from_jar, AppError, AppState, CookieJar, HeaderMap, Path, Redirect, Response,
-    Result, State, StatusCode, ADMIN_SESSION_COOKIE, CONFIG,
+    ADMIN_SESSION_COOKIE, AppError, AppState, CONFIG, CookieJar, HeaderMap, Path, Redirect,
+    Response, Result, State, StatusCode, board_access_cookie_from_jar, db,
+    load_board_access_context, templates, unlock_redirect_url, user_preferences_from_jar,
 };
 use axum::http::header::{
-    HeaderValue, CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE,
+    CONTENT_DISPOSITION, CONTENT_SECURITY_POLICY, CONTENT_TYPE, HeaderValue,
     X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
 };
 use axum::response::IntoResponse as _;

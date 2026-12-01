@@ -9,8 +9,8 @@ pub mod management;
 /// Restart-required Tor, media, maintenance and process controls.
 pub mod runtime;
 
-use super::{Config, Environment, RateLimitPolicy, SettingsFile, CONFIG};
-use anyhow::{ensure, Context as _};
+use super::{CONFIG, Config, Environment, RateLimitPolicy, SettingsFile};
+use anyhow::{Context as _, ensure};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -73,18 +73,114 @@ pub struct SettingDefinition {
 
 /// Network settings; default request policy preserves the historical behavior.
 pub static NETWORK_SETTINGS: &[SettingDefinition] = &[
-    SettingDefinition { application: ApplicationMode::Restart, key: "behind_proxy", label: "Trust reverse-proxy headers", help: "For Serveo or another reverse proxy. Forwarded visitor identity and HTTPS are accepted only from trusted peers. Configure the proxy to replace client-supplied forwarding headers.", environment: "CHAN_BEHIND_PROXY", kind: InputKind::Boolean, value: |c| c.behind_proxy.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "trusted_proxy_cidrs", label: "Trusted proxy networks (CIDRs)", help: "One CIDR per line or separated by commas. Trust only your proxy peers; a broad allowlist lets those peers supply visitor identity for bans and request counters.", environment: "CHAN_TRUSTED_PROXY_CIDRS", kind: InputKind::List, value: |c| c.trusted_proxy_cidrs.join(", ") },
-    SettingDefinition { application: ApplicationMode::Restart, key: "public_hosts", label: "Public hostnames", help: "Bare hostnames or IP literals, without scheme, port or path. The first hostname is the displayed public entry point. Used by host checks and HTTPS redirects.", environment: "CHAN_PUBLIC_HOSTS", kind: InputKind::List, value: |c| c.public_hosts.join(", ") },
-    SettingDefinition { application: ApplicationMode::Restart, key: "https_cookies", label: "Secure authentication cookies", help: "Automatic enables the policy for proxy mode or native HTTPS. Secure cookies are issued for native HTTPS or trusted forwarded HTTPS, preserving plain HTTP access behavior.", environment: "CHAN_HTTPS_COOKIES", kind: InputKind::Boolean, value: |c| c.https_cookies.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "port", label: "Primary HTTP port", help: "CHAN_PORT overrides this default. An explicit listen address supplies its own port. A launcher --port/-p overrides the final listener port, including CHAN_BIND.", environment: "CHAN_PORT", kind: InputKind::Number(1, 65535), value: |c| c.port.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "bind_addr", label: "Listen address (IP:port)", help: "Leave blank for 0.0.0.0 with the primary HTTP port. Use [::]:8080 for IPv6. CHAN_BIND overrides this field; CHAN_HOST overrides the saved or automatic interface. A launcher --port/-p overrides this address’s port. Tor-only forces loopback. Listener changes require a service restart.", environment: "CHAN_BIND", kind: InputKind::Address, value: |c| c.bind_addr.clone() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "rate_limit_gets", label: "Browsing request allowance (per visitor/window)", help: "Raise this if visitors frequently see ‘slow down’. Counters use the trusted forwarded identity or the direct peer. Posting cooldowns and password-attempt protection remain separate.", environment: "CHAN_RATE_GETS", kind: InputKind::Number(1, 1_000_000), value: |c| c.rate_limit_gets.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "rate_limit_window", label: "Browsing window (seconds)", help: "The historical counter rolls over when elapsed whole seconds are greater than this window. Changing it takes effect on restart.", environment: "CHAN_RATE_WINDOW", kind: InputKind::Number(1, 86400), value: |c| c.rate_limit_window.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "rate_limit_policy", label: "Requests counted by the browsing limiter", help: "Legacy counts all methods, including writes, API polling, favicons and banners. Reads counts GET/HEAD only; write-specific protections still apply. Both exempt /static/, /theme-css/, /boards/, admin live logs and backup progress.", environment: "CHAN_RATE_POLICY", kind: InputKind::Policy, value: |c| c.rate_limit_policy.as_str().to_owned() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "session_duration", label: "Administrator session lifetime (seconds)", help: "Applies to sessions created after restart. Existing sessions keep their stored expiry. Default: 28800 seconds (8 hours).", environment: "CHAN_SESSION_SECS", kind: InputKind::Number(60, 2_592_000), value: |c| c.session_duration.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "public_readiness_details", label: "Public detailed readiness", help: "Expose operational details at /readyz. /healthz remains minimal and public.", environment: "CHAN_PUBLIC_READINESS_DETAILS", kind: InputKind::Boolean, value: |c| c.public_readiness_details.to_string() },
-    SettingDefinition { application: ApplicationMode::Restart, key: "public_metrics_enabled", label: "Public Prometheus metrics", help: "Expose unauthenticated /metrics. Use a trusted scrape path if enabled.", environment: "CHAN_PUBLIC_METRICS_ENABLED", kind: InputKind::Boolean, value: |c| c.public_metrics_enabled.to_string() },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "behind_proxy",
+        label: "Trust reverse-proxy headers",
+        help: "For Serveo or another reverse proxy. Forwarded visitor identity and HTTPS are accepted only from trusted peers. Configure the proxy to replace client-supplied forwarding headers.",
+        environment: "CHAN_BEHIND_PROXY",
+        kind: InputKind::Boolean,
+        value: |c| c.behind_proxy.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "trusted_proxy_cidrs",
+        label: "Trusted proxy networks (CIDRs)",
+        help: "One CIDR per line or separated by commas. Trust only your proxy peers; a broad allowlist lets those peers supply visitor identity for bans and request counters.",
+        environment: "CHAN_TRUSTED_PROXY_CIDRS",
+        kind: InputKind::List,
+        value: |c| c.trusted_proxy_cidrs.join(", "),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "public_hosts",
+        label: "Public hostnames",
+        help: "Bare hostnames or IP literals, without scheme, port or path. The first hostname is the displayed public entry point. Used by host checks and HTTPS redirects.",
+        environment: "CHAN_PUBLIC_HOSTS",
+        kind: InputKind::List,
+        value: |c| c.public_hosts.join(", "),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "https_cookies",
+        label: "Secure authentication cookies",
+        help: "Automatic enables the policy for proxy mode or native HTTPS. Secure cookies are issued for native HTTPS or trusted forwarded HTTPS, preserving plain HTTP access behavior.",
+        environment: "CHAN_HTTPS_COOKIES",
+        kind: InputKind::Boolean,
+        value: |c| c.https_cookies.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "port",
+        label: "Primary HTTP port",
+        help: "CHAN_PORT overrides this default. An explicit listen address supplies its own port. A launcher --port/-p overrides the final listener port, including CHAN_BIND.",
+        environment: "CHAN_PORT",
+        kind: InputKind::Number(1, 65535),
+        value: |c| c.port.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "bind_addr",
+        label: "Listen address (IP:port)",
+        help: "Leave blank for 0.0.0.0 with the primary HTTP port. Use [::]:8080 for IPv6. CHAN_BIND overrides this field; CHAN_HOST overrides the saved or automatic interface. A launcher --port/-p overrides this address’s port. Tor-only forces loopback. Listener changes require a service restart.",
+        environment: "CHAN_BIND",
+        kind: InputKind::Address,
+        value: |c| c.bind_addr.clone(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "rate_limit_gets",
+        label: "Browsing request allowance (per visitor/window)",
+        help: "Raise this if visitors frequently see ‘slow down’. Counters use the trusted forwarded identity or the direct peer. Posting cooldowns and password-attempt protection remain separate.",
+        environment: "CHAN_RATE_GETS",
+        kind: InputKind::Number(1, 1_000_000),
+        value: |c| c.rate_limit_gets.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "rate_limit_window",
+        label: "Browsing window (seconds)",
+        help: "The historical counter rolls over when elapsed whole seconds are greater than this window. Changing it takes effect on restart.",
+        environment: "CHAN_RATE_WINDOW",
+        kind: InputKind::Number(1, 86400),
+        value: |c| c.rate_limit_window.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "rate_limit_policy",
+        label: "Requests counted by the browsing limiter",
+        help: "Legacy counts all methods, including writes, API polling, favicons and banners. Reads counts GET/HEAD only; write-specific protections still apply. Both exempt /static/, /theme-css/, /boards/, admin live logs and backup progress.",
+        environment: "CHAN_RATE_POLICY",
+        kind: InputKind::Policy,
+        value: |c| c.rate_limit_policy.as_str().to_owned(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "session_duration",
+        label: "Administrator session lifetime (seconds)",
+        help: "Applies to sessions created after restart. Existing sessions keep their stored expiry. Default: 28800 seconds (8 hours).",
+        environment: "CHAN_SESSION_SECS",
+        kind: InputKind::Number(60, 2_592_000),
+        value: |c| c.session_duration.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "public_readiness_details",
+        label: "Public detailed readiness",
+        help: "Expose operational details at /readyz. /healthz remains minimal and public.",
+        environment: "CHAN_PUBLIC_READINESS_DETAILS",
+        kind: InputKind::Boolean,
+        value: |c| c.public_readiness_details.to_string(),
+    },
+    SettingDefinition {
+        application: ApplicationMode::Restart,
+        key: "public_metrics_enabled",
+        label: "Public Prometheus metrics",
+        help: "Expose unauthenticated /metrics. Use a trusted scrape path if enabled.",
+        environment: "CHAN_PUBLIC_METRICS_ENABLED",
+        kind: InputKind::Boolean,
+        value: |c| c.public_metrics_enabled.to_string(),
+    },
 ];
 
 /// One control with saved, effective and active state; never includes secrets.

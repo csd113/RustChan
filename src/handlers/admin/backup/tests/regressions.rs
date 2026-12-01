@@ -55,8 +55,8 @@ mod tests {
         reason = "tests deliberately retain and move leases across cancellation and spawned work"
     )]
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-    async fn cancelled_request_does_not_release_detached_blocking_writer(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    async fn cancelled_request_does_not_release_detached_blocking_writer()
+    -> Result<(), Box<dyn std::error::Error>> {
         let gate = data_access::DataAccess::default();
         let lease = gate.try_read().ok_or_else(unavailable)?;
         let (started_tx, started_rx) = mpsc::channel();
@@ -98,8 +98,8 @@ mod tests {
         reason = "tests deliberately retain and move leases across cancellation and spawned work"
     )]
     #[tokio::test]
-    async fn detached_async_jobs_inherit_access_and_recovery_closes_admission(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    async fn detached_async_jobs_inherit_access_and_recovery_closes_admission()
+    -> Result<(), Box<dyn std::error::Error>> {
         let gate = data_access::DataAccess::default();
         let lease = gate.try_read().ok_or_else(unavailable)?;
         let (finish_tx, finish_rx) = tokio::sync::oneshot::channel();
@@ -120,8 +120,8 @@ mod tests {
     }
 
     #[test]
-    fn aggregate_extraction_budget_is_enforced_before_writes(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn aggregate_extraction_budget_is_enforced_before_writes()
+    -> Result<(), Box<dyn std::error::Error>> {
         let mut output = Vec::new();
         let mut total = 0;
         let _copied = limits::copy_limited_with_total_budget(
@@ -150,8 +150,8 @@ mod tests {
     }
 
     #[test]
-    fn verified_inventory_can_budget_restores_past_eight_gib(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn verified_inventory_can_budget_restores_past_eight_gib()
+    -> Result<(), Box<dyn std::error::Error>> {
         let previous_bytes = 8_u64 * 1024 * 1024 * 1024;
         let mut total = previous_bytes;
         let mut output = Vec::new();
@@ -169,8 +169,8 @@ mod tests {
     }
 
     #[test]
-    fn failed_rollback_preserves_snapshot_and_sidecars_but_cleans_input(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn failed_rollback_preserves_snapshot_and_sidecars_but_cleans_input()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let paths = recovery_files::FullRestoreTempPaths {
             temp_db: directory.path().join("input.db"),
@@ -194,8 +194,8 @@ mod tests {
     }
 
     #[test]
-    fn secret_files_are_private_at_creation_and_never_overwrite_existing_files(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn secret_files_are_private_at_creation_and_never_overwrite_existing_files()
+    -> Result<(), Box<dyn std::error::Error>> {
         use std::io::Write as _;
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("secret.db");
@@ -221,8 +221,8 @@ mod tests {
     }
 
     #[test]
-    fn closed_staged_file_can_be_flushed_without_changing_its_contents(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn closed_staged_file_can_be_flushed_without_changing_its_contents()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("staged.db");
         std::fs::write(&path, b"snapshot fixture")?;
@@ -254,8 +254,8 @@ mod tests {
     }
 
     #[test]
-    fn retention_preserves_last_usable_full_backup_despite_newer_other_backups(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn retention_preserves_last_usable_full_backup_despite_newer_other_backups()
+    -> Result<(), Box<dyn std::error::Error>> {
         let backups = vec![
             backup("selected", "Selected boards", true),
             backup("incomplete", "Full site", false),
@@ -294,8 +294,8 @@ mod tests {
     }
 
     #[test]
-    fn interrupted_swap_replays_and_never_deletes_the_only_previous_copy(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn interrupted_swap_replays_and_never_deletes_the_only_previous_copy()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let root = directory.path().canonicalize()?;
         let payload = swap_payload(&root);
@@ -318,8 +318,8 @@ mod tests {
     }
 
     #[test]
-    fn unpublished_staging_is_cleaned_but_journaled_staging_survives(
-    ) -> Result<(), Box<dyn std::error::Error>> {
+    fn unpublished_staging_is_cleaned_but_journaled_staging_survives()
+    -> Result<(), Box<dyn std::error::Error>> {
         let directory = tempfile::tempdir()?;
         let path = directory.path().join("stage");
         std::fs::create_dir(&path)?;

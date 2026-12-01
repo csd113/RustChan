@@ -1,6 +1,6 @@
 //! Authenticated, bounded access to the current main application log.
 
-use super::{require_admin_session_sid, SESSION_COOKIE};
+use super::{SESSION_COOKIE, require_admin_session_sid};
 use crate::{
     error::{AppError, Result},
     middleware::AppState,

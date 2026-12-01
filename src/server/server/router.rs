@@ -1,6 +1,6 @@
 //! Top-level HTTP router assembly and middleware ordering.
 
-use axum::{http::header, middleware as axum_middleware, routing::get, Router};
+use axum::{Router, http::header, middleware as axum_middleware, routing::get};
 
 use crate::middleware::AppState;
 
@@ -10,9 +10,9 @@ mod routes;
 use super::{
     assets::{serve_admin_css, serve_admin_js, serve_css, serve_main_js, serve_theme_init_js},
     headers::{
-        admin_cache_middleware, hsts_middleware_with_mode, public_cache_middleware,
-        request_boundary_middleware, safe_timeout_middleware, text_response_compression_predicate,
-        CONTENT_SECURITY_POLICY,
+        CONTENT_SECURITY_POLICY, admin_cache_middleware, hsts_middleware_with_mode,
+        public_cache_middleware, request_boundary_middleware, safe_timeout_middleware,
+        text_response_compression_predicate,
     },
     lifecycle::track_requests,
     onion_location_middleware,

@@ -5,6 +5,10 @@ upgrade, use [setup](SETUP.md), [backups](docs/backups.md), and
 [software updates](docs/software-updates.md). Unreleased entries describe the
 working branch and are not part of the latest published download.
 
+## Unreleased
+
+- Fixed periodic 503 responses when filesystem recovery had no work to do.
+
 ## RustChan 1.8.0
 
 ### Browsing and posting

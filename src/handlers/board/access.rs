@@ -2,8 +2,8 @@
 
 use super::access_preferences::ensure_csrf_for_request;
 use super::{
-    check_csrf_jar, current_theme_from_jar, safe_return_to, should_set_public_secure_cookie,
-    ADMIN_SESSION_COOKIE,
+    ADMIN_SESSION_COOKIE, check_csrf_jar, current_theme_from_jar, safe_return_to,
+    should_set_public_secure_cookie,
 };
 use crate::{
     config::CONFIG,
@@ -17,7 +17,7 @@ use crate::{
 };
 use axum::{
     extract::{Form, Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -300,10 +300,10 @@ fn board_access_page_response(
         header::CACHE_CONTROL,
         HeaderValue::from_static(crate::cache::CACHE_CONTROL_PRIVATE_NO_STORE),
     ));
-    if let Some(retry_after_secs) = retry_after_secs {
-        if let Ok(retry_after) = HeaderValue::from_str(&retry_after_secs.to_string()) {
-            drop(resp.headers_mut().insert(header::RETRY_AFTER, retry_after));
-        }
+    if let Some(retry_after_secs) = retry_after_secs
+        && let Ok(retry_after) = HeaderValue::from_str(&retry_after_secs.to_string())
+    {
+        drop(resp.headers_mut().insert(header::RETRY_AFTER, retry_after));
     }
     (jar, resp).into_response()
 }

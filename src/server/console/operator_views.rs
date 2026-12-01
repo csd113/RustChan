@@ -1,13 +1,14 @@
 //! Operator task tables, measured activity, diagnostics and explicit settings.
 
-use super::state::ConsoleState;
-use super::telemetry::{display_text, timestamp, TaskRow, TaskState};
-use super::widgets::{
-    fmt_bytes, panel, render_centered_state, render_scrollable, ACCENT, DANGER, MUTED,
-    SELECTION_BG, SUCCESS, WARNING,
-};
 use super::ChanStats;
+use super::state::ConsoleState;
+use super::telemetry::{TaskRow, TaskState, display_text, timestamp};
+use super::widgets::{
+    ACCENT, DANGER, MUTED, SELECTION_BG, SUCCESS, WARNING, fmt_bytes, panel, render_centered_state,
+    render_scrollable,
+};
 use crate::config::CONFIG;
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -15,7 +16,6 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{
     Cell, Paragraph, Row, Sparkline, StatefulWidget, Table, TableState, Widget, Wrap,
 };
-use ratatui::Frame;
 
 /// Render measured traffic history with explicit units and warmup state.
 pub(super) fn render_history(buffer: &mut Buffer, area: Rect, stats: &ChanStats) {
@@ -262,13 +262,30 @@ fn render_task_detail(buffer: &mut Buffer, area: Rect, task: Option<&TaskRow>) {
         return;
     };
     let lines = vec![
-        Line::from(Span::styled(task.state.label(), task_style(task.state).bold())),
-        Line::from(task.kind.as_str()), Line::from(task.item.as_str()), Line::default(),
+        Line::from(Span::styled(
+            task.state.label(),
+            task_style(task.state).bold(),
+        )),
+        Line::from(task.kind.as_str()),
+        Line::from(task.item.as_str()),
+        Line::default(),
         Line::from(format!("ID {}", task.id)),
-        Line::from(format!("Attempts {}", task.attempts.map_or_else(|| "Not published".to_owned(), |count| count.to_string()))),
-        Line::from(format!("Changed {}", task.changed_at.map_or_else(|| "Not published".to_owned(), timestamp))),
-        Line::default(), Line::from(task.detail.as_str()), Line::default(),
-        Line::from("* Age = time since state transition; queued age is time waiting since last transition."),
+        Line::from(format!(
+            "Attempts {}",
+            task.attempts
+                .map_or_else(|| "Not published".to_owned(), |count| count.to_string())
+        )),
+        Line::from(format!(
+            "Changed {}",
+            task.changed_at
+                .map_or_else(|| "Not published".to_owned(), timestamp)
+        )),
+        Line::default(),
+        Line::from(task.detail.as_str()),
+        Line::default(),
+        Line::from(
+            "* Age = time since state transition; queued age is time waiting since last transition.",
+        ),
         Line::from("Enter opens all details."),
     ];
     Paragraph::new(lines)

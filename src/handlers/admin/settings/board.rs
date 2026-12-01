@@ -1,7 +1,7 @@
 use super::{
-    admin_panel_redirect_anchor_open, db, hash_password, require_admin_post_origin_and_csrf,
-    require_admin_session_sid, AppError, AppState, BoardAccessMode, BoardBannerMode, CookieJar,
-    Form, HeaderMap, Response, Result, State, CONFIG, SESSION_COOKIE,
+    AppError, AppState, BoardAccessMode, BoardBannerMode, CONFIG, CookieJar, Form, HeaderMap,
+    Response, Result, SESSION_COOKIE, State, admin_panel_redirect_anchor_open, db, hash_password,
+    require_admin_post_origin_and_csrf, require_admin_session_sid,
 };
 use axum::response::IntoResponse as _;
 use serde::Deserialize;

@@ -1,8 +1,8 @@
 //! Report, appeal, ban, and word-filter sections of the admin panel.
 
 use super::{
-    base_layout, escape_html, fmt_ts, fmt_ts_short, render_pagination, urlencoding_simple,
-    AdminPanelViewModel,
+    AdminPanelViewModel, base_layout, escape_html, fmt_ts, fmt_ts_short, render_pagination,
+    urlencoding_simple,
 };
 use crate::models::Board;
 use std::collections::BTreeSet;

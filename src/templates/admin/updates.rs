@@ -1,6 +1,6 @@
 //! Manual update links rendered in the authenticated administrator panel.
 
-use crate::updates::{Discovery, Status, RELEASES_URL};
+use crate::updates::{Discovery, RELEASES_URL, Status};
 use crate::utils::sanitize::escape_html;
 
 /// Render cached version information and a standard form usable without JavaScript.

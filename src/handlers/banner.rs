@@ -9,7 +9,7 @@ use crate::{
 };
 use axum::{
     extract::{Path, Query, Request, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
@@ -111,7 +111,8 @@ pub(in crate::server) async fn serve_banner_asset(
     let content_type = banner::banner_asset_content_type(&path);
 
     let req = req.map(|_| axum::body::Body::empty());
-    let response = ServeFile::new(path).oneshot(req).await.map_or_else(
+
+    ServeFile::new(path).oneshot(req).await.map_or_else(
         |_| StatusCode::INTERNAL_SERVER_ERROR.into_response(),
         |resp| {
             let mut resp = resp.map(axum::body::Body::new);
@@ -130,8 +131,7 @@ pub(in crate::server) async fn serve_banner_asset(
             );
             resp.into_response()
         },
-    );
-    response
+    )
 }
 
 pub(in crate::server) async fn external_banner_warning_page(

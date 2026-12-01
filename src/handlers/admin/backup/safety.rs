@@ -2,7 +2,7 @@
 
 use crate::{
     error::{AppError, Result},
-    middleware::{backup_phase, BackupProgress},
+    middleware::{BackupProgress, backup_phase},
     models::BackupBoardSummary,
 };
 use serde::{Deserialize, Serialize};
@@ -76,13 +76,13 @@ pub(super) fn resolve_tor_hidden_service_keys_restore_target(
         return Err(AppError::BadRequest(unavailable_message.to_owned()));
     };
 
-    if let Ok(metadata) = std::fs::symlink_metadata(&dir) {
-        if metadata.file_type().is_symlink() || !metadata.is_dir() {
-            return Err(AppError::BadRequest(format!(
-                "{unavailable_message} The configured identity path {} is not a directory.",
-                dir.display()
-            )));
-        }
+    if let Ok(metadata) = std::fs::symlink_metadata(&dir)
+        && (metadata.file_type().is_symlink() || !metadata.is_dir())
+    {
+        return Err(AppError::BadRequest(format!(
+            "{unavailable_message} The configured identity path {} is not a directory.",
+            dir.display()
+        )));
     }
 
     Ok(TorHiddenServiceKeysAvailability::Available(dir))

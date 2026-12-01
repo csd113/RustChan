@@ -1,5 +1,5 @@
 use super::downloads::{prune_stale_temp_board_downloads, write_temp_board_download_token};
-use super::listing::{enforce_full_backup_retention, invalidate_backup_list_cache, BackupListKind};
+use super::listing::{BackupListKind, enforce_full_backup_retention, invalidate_backup_list_cache};
 use super::safety::{log_backup_phase, log_backup_progress, validate_board_short_name};
 use super::storage::BackupStorageMode;
 use super::{
@@ -10,14 +10,14 @@ use super::{
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
 use crate::handlers::admin::{
-    admin_panel_redirect_anchor_open, require_admin_post_origin_and_csrf,
-    require_admin_session_sid, SESSION_COOKIE,
+    SESSION_COOKIE, admin_panel_redirect_anchor_open, require_admin_post_origin_and_csrf,
+    require_admin_session_sid,
 };
 use crate::middleware::AppState;
 use crate::utils::crypto::new_session_id;
 use crate::{banner, db};
 use axum::extract::{Form, State};
-use axum::http::{header, HeaderMap};
+use axum::http::{HeaderMap, header};
 use axum::response::IntoResponse as _;
 use axum::response::{Redirect, Response};
 use axum_extra::extract::cookie::CookieJar;

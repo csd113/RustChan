@@ -618,10 +618,10 @@ pub(crate) fn thread_page_window(
         ),
     );
     for post in posts {
-        if let Some((banner, Some(id))) = &success {
-            if *id == post.id {
-                body.push_str(banner);
-            }
+        if let Some((banner, Some(id))) = &success
+            && *id == post.id
+        {
+            body.push_str(banner);
         }
         let post_html = render_post(
             post,
@@ -1512,39 +1512,38 @@ fn render_post_with_context(
     if show_media
         && !original_pruned
         && matches!(&post.media_type, Some(crate::models::MediaType::Other))
+        && let Some(file) = &post.file_path
     {
-        if let Some(file) = &post.file_path {
-            let size_str = post.file_size.map_or_default(format_file_size);
-            let name_str = post.file_name.as_deref().unwrap_or("download");
-            let file_link = render_file_link(file, name_str);
-            crate::templates::append_html(
-                &mut html,
-                format_args!(
-                    r#"<div class="file-container file-download">
+        let size_str = post.file_size.map_or_default(format_file_size);
+        let name_str = post.file_name.as_deref().unwrap_or("download");
+        let file_link = render_file_link(file, name_str);
+        crate::templates::append_html(
+            &mut html,
+            format_args!(
+                r#"<div class="file-container file-download">
 <div class="file-info">
   File: {file_link} ({sz})
 </div>
 </div>"#,
-                    file_link = file_link,
-                    sz = escape_html(&size_str)
-                ),
-            );
-        }
+                file_link = file_link,
+                sz = escape_html(&size_str)
+            ),
+        );
     }
 
     // Secondary audio fallback for legacy rows that store a separate audio attachment.
     if show_media
         && !original_pruned
         && !matches!(primary_media_type, crate::models::MediaType::Image)
+        && let (Some(aud_file), Some(aud_mime)) = (&post.audio_file_path, &post.audio_mime_type)
     {
-        if let (Some(aud_file), Some(aud_mime)) = (&post.audio_file_path, &post.audio_mime_type) {
-            let aud_name = post.audio_file_name.as_deref().unwrap_or("audio");
-            let aud_size = post.audio_file_size.map_or_default(format_file_size);
-            let audio_link = render_file_link(aud_file, aud_name);
-            crate::templates::append_html(
-                &mut html,
-                format_args!(
-                    r#"<div class="file-container audio-container audio-combo">
+        let aud_name = post.audio_file_name.as_deref().unwrap_or("audio");
+        let aud_size = post.audio_file_size.map_or_default(format_file_size);
+        let audio_link = render_file_link(aud_file, aud_name);
+        crate::templates::append_html(
+            &mut html,
+            format_args!(
+                r#"<div class="file-container audio-container audio-combo">
 <div class="file-info">
   File: {audio_link} ({sz})
 </div>
@@ -1553,14 +1552,13 @@ fn render_post_with_context(
   Your browser does not support the audio element.
 </audio>
 </div>"#,
-                    audio_link = audio_link,
-                    f = escape_html(aud_file),
-                    orig = escape_html(aud_name),
-                    sz = escape_html(&aud_size),
-                    mime = escape_html(aud_mime)
-                ),
-            );
-        }
+                audio_link = audio_link,
+                f = escape_html(aud_file),
+                orig = escape_html(aud_name),
+                sz = escape_html(&aud_size),
+                mime = escape_html(aud_mime)
+            ),
+        );
     }
 
     // Post body (pre-rendered, sanitised HTML)

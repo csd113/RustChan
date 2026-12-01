@@ -93,12 +93,10 @@ pub(super) async fn mutation_origin_middleware(
     if !matches!(
         *req.method(),
         http::Method::GET | http::Method::HEAD | http::Method::OPTIONS
-    ) {
-        if let Err(error) =
-            crate::handlers::admin::require_same_origin_request(req.headers(), context)
-        {
-            return error.into_response();
-        }
+    ) && let Err(error) =
+        crate::handlers::admin::require_same_origin_request(req.headers(), context)
+    {
+        return error.into_response();
     }
     next.run(req).await
 }
