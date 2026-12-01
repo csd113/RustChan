@@ -1,18 +1,18 @@
 //! Concrete background tasks owned and drained by the parent server lifecycle.
 
-use std::sync::{atomic::Ordering, Arc};
+use std::sync::{Arc, atomic::Ordering};
 use std::time::{Duration, Instant, SystemTime};
 use tokio_util::sync::CancellationToken;
 
 use crate::config::CONFIG;
 use crate::db::DbPool;
 use crate::media::reconcile::ReconcileCursor;
-use crate::middleware::{data_access::DataAccess, AppState, MaintenanceGate};
+use crate::middleware::{AppState, MaintenanceGate, data_access::DataAccess};
 use crate::workers::JobQueue;
 
 use super::{
-    configured_timer_interval, should_run_background_maintenance, ACTIVE_IPS, ACTIVE_UPLOADS,
-    IN_FLIGHT,
+    ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, configured_timer_interval,
+    should_run_background_maintenance,
 };
 
 /// Initial retry delay for a failed scheduled full backup.

@@ -250,10 +250,10 @@ pub(crate) fn validate_upload_finalize_payload(
     {
         anyhow::bail!("Upload finalize optional artifact metadata is inconsistent");
     }
-    if let Some(file_path) = payload.primary_file_path.as_deref() {
-        if !payload.relative_paths.iter().any(|path| path == file_path) {
-            anyhow::bail!("Upload finalize primary is not a required artifact");
-        }
+    if let Some(file_path) = payload.primary_file_path.as_deref()
+        && !payload.relative_paths.iter().any(|path| path == file_path)
+    {
+        anyhow::bail!("Upload finalize primary is not a required artifact");
     }
     let primary_metadata_count = [
         payload.primary_hash.is_some(),
@@ -476,15 +476,14 @@ fn cleanup_path_if_exists(path: &Path) -> Result<()> {
 
 /// Remove the empty staging parent of `path` without removing the live root.
 fn cleanup_empty_parent_dir(path: &Path, live: &Path) {
-    if let Some(parent) = path.parent() {
-        if parent != live
-            && parent.exists()
-            && parent
-                .read_dir()
-                .is_ok_and(|mut entries| entries.next().is_none())
-        {
-            drop(std::fs::remove_dir(parent));
-        }
+    if let Some(parent) = path.parent()
+        && parent != live
+        && parent.exists()
+        && parent
+            .read_dir()
+            .is_ok_and(|mut entries| entries.next().is_none())
+    {
+        drop(std::fs::remove_dir(parent));
     }
 }
 
@@ -520,10 +519,10 @@ fn absolute_path_without_parent_traversal(path: &Path) -> Result<PathBuf> {
 
 /// Reject `path` when it currently names a symbolic link.
 fn reject_existing_symlink(path: &Path) -> Result<()> {
-    if let Ok(metadata) = std::fs::symlink_metadata(path) {
-        if metadata.file_type().is_symlink() {
-            anyhow::bail!("Restore swap path {} cannot be a symlink", path.display());
-        }
+    if let Ok(metadata) = std::fs::symlink_metadata(path)
+        && metadata.file_type().is_symlink()
+    {
+        anyhow::bail!("Restore swap path {} cannot be a symlink", path.display());
     }
     Ok(())
 }
@@ -947,14 +946,14 @@ pub fn finalize_delete_files_and_dirs_payload(
     }
 
     if cleanup_errors.is_empty() {
-        if let Some(op_id) = pending_op_id {
-            if let Err(error) = crate::db::delete_pending_fs_op(conn, op_id) {
-                warn!(
-                    op_id = %op_id,
-                    error = %error,
-                    "deleted files but could not clear pending delete op"
-                );
-            }
+        if let Some(op_id) = pending_op_id
+            && let Err(error) = crate::db::delete_pending_fs_op(conn, op_id)
+        {
+            warn!(
+                op_id = %op_id,
+                error = %error,
+                "deleted files but could not clear pending delete op"
+            );
         }
         Ok(())
     } else {
@@ -1011,14 +1010,14 @@ pub fn finalize_delete_banner_assets_payload(
         }
     }
     if cleanup_errors.is_empty() {
-        if let Some(op_id) = pending_op_id {
-            if let Err(error) = crate::db::delete_pending_fs_op(conn, op_id) {
-                warn!(
-                    op_id = %op_id,
-                    error = %error,
-                    "deleted banner assets but could not clear pending delete op"
-                );
-            }
+        if let Some(op_id) = pending_op_id
+            && let Err(error) = crate::db::delete_pending_fs_op(conn, op_id)
+        {
+            warn!(
+                op_id = %op_id,
+                error = %error,
+                "deleted banner assets but could not clear pending delete op"
+            );
         }
         Ok(())
     } else {
@@ -1085,15 +1084,15 @@ fn finalize_swap(staged: &Path, live: &Path, previous: &Path) -> Result<()> {
             sync_restore_parent(staged)?;
         }
     }
-    if previous.exists() {
-        if let Err(error) = cleanup_path_if_exists(previous) {
-            warn!(
-                live = %live.display(),
-                previous = %previous.display(),
-                error = %error,
-                "Restore swap completed but could not remove previous path"
-            );
-        }
+    if previous.exists()
+        && let Err(error) = cleanup_path_if_exists(previous)
+    {
+        warn!(
+            live = %live.display(),
+            previous = %previous.display(),
+            error = %error,
+            "Restore swap completed but could not remove previous path"
+        );
     }
 
     cleanup_empty_parent_dir(staged, live);

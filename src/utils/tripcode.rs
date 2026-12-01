@@ -66,8 +66,17 @@ fn truncate_to_char_boundary(s: &str, max_bytes: usize) -> &str {
 /// Returns a string like `"!Ab3Xy7Kp2Q"` — a `'!'` prefix followed by
 /// [`TRIPCODE_ENCODED_LEN`] base64url characters.
 fn compute_tripcode(password: &str) -> String {
-    let [byte_0, byte_1, byte_2, byte_3, byte_4, byte_5, byte_6, byte_7, ..]: [u8; 32] =
-        Sha256::digest(password.as_bytes()).into();
+    let [
+        byte_0,
+        byte_1,
+        byte_2,
+        byte_3,
+        byte_4,
+        byte_5,
+        byte_6,
+        byte_7,
+        ..,
+    ]: [u8; 32] = Sha256::digest(password.as_bytes()).into();
     let leading = [
         byte_0, byte_1, byte_2, byte_3, byte_4, byte_5, byte_6, byte_7,
     ];

@@ -1,7 +1,7 @@
 //! Stable-channel ordering and safe manual links; no network or artifact downloads.
 
-use super::{select_release, Discovery, Release, RELEASES_URL};
-use anyhow::{ensure, Result};
+use super::{Discovery, RELEASES_URL, Release, select_release};
+use anyhow::{Result, ensure};
 use serde_json::json;
 
 fn release(tag: &str, draft: bool, prerelease: bool) -> serde_json::Value {

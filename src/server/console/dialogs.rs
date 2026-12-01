@@ -1,14 +1,14 @@
 //! Shared modal detail, confirmation, progress and validated form presentation.
 use super::state::{Dialog, FieldValue, FormField, FormState};
 use super::widgets::{
-    centered_rect, panel, spinner_frame, ACCENT, DANGER, MUTED, SELECTION_BG, SUCCESS, WARNING,
+    ACCENT, DANGER, MUTED, SELECTION_BG, SUCCESS, WARNING, centered_rect, panel, spinner_frame,
 };
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Layout, Position, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Clear, Paragraph, Widget, Wrap};
-use ratatui::Frame;
 
 /// Render the active modal dialog above the current screen.
 pub(super) fn render_dialog(

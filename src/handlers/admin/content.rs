@@ -241,7 +241,7 @@ pub(in crate::server) async fn reorder_board(
         _ => {
             return Err(AppError::BadRequest(
                 "Unknown board reorder direction.".into(),
-            ))
+            ));
         }
     };
     let return_to = safe_return_to(form.return_to.as_deref()).to_owned();

@@ -1,11 +1,11 @@
 //! Scrollable keyboard and operator workflow reference.
-use super::widgets::{panel, render_scrollable, ACCENT};
+use super::widgets::{ACCENT, panel, render_scrollable};
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Modifier, Style};
 use ratatui::text::{Line, Text};
 use ratatui::widgets::{Cell, Row, Table, Widget};
-use ratatui::Frame;
 
 /// Render a responsive keyboard and workflow reference.
 pub(super) fn render_help(frame: &mut Frame<'_>, area: Rect, offset: &mut u16) {

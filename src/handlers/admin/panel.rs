@@ -2,10 +2,11 @@
 
 use super::logs::{latest_log_file, read_log_tail};
 use super::{
-    admin_panel_redirect_anchor_open, board_backup_dir, consume_admin_session_bootstrap,
-    ensure_admin_csrf, full_backup_dir, list_backup_files, require_admin_post_origin_and_csrf,
-    require_admin_session_sid, require_admin_session_with_name, restart, should_set_secure_cookie,
-    split_zip_part_size_gib, updates, BackupListKind, ADMIN_COOKIE_SAME_SITE, SESSION_COOKIE,
+    ADMIN_COOKIE_SAME_SITE, BackupListKind, SESSION_COOKIE, admin_panel_redirect_anchor_open,
+    board_backup_dir, consume_admin_session_bootstrap, ensure_admin_csrf, full_backup_dir,
+    list_backup_files, require_admin_post_origin_and_csrf, require_admin_session_sid,
+    require_admin_session_with_name, restart, should_set_secure_cookie, split_zip_part_size_gib,
+    updates,
 };
 use crate::{
     config::CONFIG,
@@ -16,7 +17,7 @@ use crate::{
 };
 use axum::{
     extract::{Query, State},
-    http::{header, HeaderMap},
+    http::{HeaderMap, header},
     response::{Html, IntoResponse as _, Response},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar};
@@ -1503,11 +1504,7 @@ const fn detection_status(detected: bool) -> crate::templates::AdminDetectionSta
 }
 
 const fn detection_word(detected: bool) -> &'static str {
-    if detected {
-        "found"
-    } else {
-        "missing"
-    }
+    if detected { "found" } else { "missing" }
 }
 
 fn build_diagnostics_text(snapshot: &AdminPanelSnapshot, tor_address: Option<&str>) -> String {
@@ -1567,22 +1564,22 @@ pub(in crate::server) async fn admin_panel(
     let cookie_secure = should_set_secure_cookie(&headers, secure_context);
     let mut session_id = jar.get(SESSION_COOKIE).map(|c| c.value().to_owned());
     let mut jar = jar;
-    if session_id.is_none() {
-        if let Some(bootstrap_token) = params.bootstrap.as_deref() {
-            super::require_same_origin_request(&headers, secure_context)?;
-            if let Some(bootstrapped_session_id) = consume_admin_session_bootstrap(
-                bootstrap_token,
-                jar.get("csrf_token").map(Cookie::value),
-            ) {
-                let mut cookie = Cookie::new(SESSION_COOKIE, bootstrapped_session_id.clone());
-                cookie.set_http_only(true);
-                cookie.set_same_site(ADMIN_COOKIE_SAME_SITE);
-                cookie.set_path("/");
-                cookie.set_secure(cookie_secure);
-                cookie.set_max_age(time::Duration::seconds(CONFIG.session_duration));
-                jar = jar.add(cookie);
-                session_id = Some(bootstrapped_session_id);
-            }
+    if session_id.is_none()
+        && let Some(bootstrap_token) = params.bootstrap.as_deref()
+    {
+        super::require_same_origin_request(&headers, secure_context)?;
+        if let Some(bootstrapped_session_id) = consume_admin_session_bootstrap(
+            bootstrap_token,
+            jar.get("csrf_token").map(Cookie::value),
+        ) {
+            let mut cookie = Cookie::new(SESSION_COOKIE, bootstrapped_session_id.clone());
+            cookie.set_http_only(true);
+            cookie.set_same_site(ADMIN_COOKIE_SAME_SITE);
+            cookie.set_path("/");
+            cookie.set_secure(cookie_secure);
+            cookie.set_max_age(time::Duration::seconds(CONFIG.session_duration));
+            jar = jar.add(cookie);
+            session_id = Some(bootstrapped_session_id);
         }
     }
     let (jar, csrf) = ensure_admin_csrf(jar, cookie_secure)?;

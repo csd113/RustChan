@@ -6,7 +6,7 @@ mod legacy;
 mod release;
 
 pub use legacy::check_legacy_state;
-pub use release::{discover_official, Discovery, Release, RELEASES_URL};
+pub use release::{Discovery, RELEASES_URL, Release, discover_official};
 
 use parking_lot::RwLock;
 use serde::Serialize;

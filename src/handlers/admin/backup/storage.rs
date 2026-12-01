@@ -292,10 +292,10 @@ impl IncompleteBackup {
 
 impl Drop for IncompleteBackup {
     fn drop(&mut self) {
-        if let Some(path) = &self.path {
-            if let Err(error) = std::fs::remove_dir_all(path) {
-                tracing::warn!(path = %path.display(), %error, "Could not clean incomplete backup");
-            }
+        if let Some(path) = &self.path
+            && let Err(error) = std::fs::remove_dir_all(path)
+        {
+            tracing::warn!(path = %path.display(), %error, "Could not clean incomplete backup");
         }
     }
 }
@@ -590,8 +590,12 @@ pub(super) fn build_readme(
         &mut out,
         format_args!("Do not mix ZIP parts from different backups.\n"),
     );
-    crate::templates::append_html(&mut out, format_args!("Use RustChan restore for safe programmatic restore. Standard ZIP tools are useful only for manual inspection and emergency extraction.\n"
-    ));
+    crate::templates::append_html(
+        &mut out,
+        format_args!(
+            "Use RustChan restore for safe programmatic restore. Standard ZIP tools are useful only for manual inspection and emergency extraction.\n"
+        ),
+    );
     out
 }
 
@@ -841,12 +845,12 @@ fn validate_declared_file_metadata(
                     "Backup v4 file '{logical_path}' kind does not match its board media path."
                 )));
             }
-            if let Some(runtime_logical_path) = runtime_logical_path {
-                if runtime_logical_path != runtime_path {
-                    return Err(AppError::BadRequest(format!(
-                        "Backup v4 file '{logical_path}' has mismatched runtime path metadata."
-                    )));
-                }
+            if let Some(runtime_logical_path) = runtime_logical_path
+                && runtime_logical_path != runtime_path
+            {
+                return Err(AppError::BadRequest(format!(
+                    "Backup v4 file '{logical_path}' has mismatched runtime path metadata."
+                )));
             }
         }
         BackupFileKind::Favicon if board.is_none() => {
@@ -1122,8 +1126,8 @@ fn validate_board_json_identity(
         .and_then(serde_json::Value::as_object)
         .ok_or_else(|| {
             AppError::BadRequest(format!(
-            "Invalid board.json for /{expected_short_name}/ in Backup v4: missing board object."
-        ))
+                "Invalid board.json for /{expected_short_name}/ in Backup v4: missing board object."
+            ))
         })?;
     let actual_short_name = board
         .get("short_name")
@@ -1139,12 +1143,12 @@ fn validate_board_json_identity(
             "Backup v4 board.json identity mismatch: selected /{expected_short_name}/ contains /{actual_short_name}/."
         )));
     }
-    if let Some(actual_name) = board.get("name").and_then(serde_json::Value::as_str) {
-        if actual_name != expected_name {
-            return Err(AppError::BadRequest(format!(
-                "Backup v4 board.json identity mismatch for /{expected_short_name}/: board name does not match manifest metadata."
-            )));
-        }
+    if let Some(actual_name) = board.get("name").and_then(serde_json::Value::as_str)
+        && actual_name != expected_name
+    {
+        return Err(AppError::BadRequest(format!(
+            "Backup v4 board.json identity mismatch for /{expected_short_name}/: board name does not match manifest metadata."
+        )));
     }
     Ok(())
 }
@@ -1744,10 +1748,10 @@ fn verify_saved_backup_inner(
         CHECKSUMS_FILE_NAME.to_owned(),
     ]);
     allowed_files.extend(split_part_allowed_files);
-    if let Some(snapshot) = &db_snapshot {
-        if verified_file_is_root_stored(&snapshot.file) {
-            let _completed_value = allowed_files.insert(snapshot.file.logical_path.clone());
-        }
+    if let Some(snapshot) = &db_snapshot
+        && verified_file_is_root_stored(&snapshot.file)
+    {
+        let _completed_value = allowed_files.insert(snapshot.file.logical_path.clone());
     }
 
     let included_boards = manifest
@@ -1770,13 +1774,13 @@ fn verify_saved_backup_inner(
         if verified_file_is_root_stored(verified) {
             let _completed_value = allowed_files.insert(verified.logical_path.clone());
         }
-        if let Some(board_short) = verified.board.as_deref() {
-            if !included_boards.contains_key(board_short) {
-                return Err(AppError::BadRequest(format!(
-                    "Backup v4 file '{}' references unknown board /{board_short}/.",
-                    verified.logical_path
-                )));
-            }
+        if let Some(board_short) = verified.board.as_deref()
+            && !included_boards.contains_key(board_short)
+        {
+            return Err(AppError::BadRequest(format!(
+                "Backup v4 file '{}' references unknown board /{board_short}/.",
+                verified.logical_path
+            )));
         }
 
         match verified.kind {

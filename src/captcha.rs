@@ -1,6 +1,6 @@
 use ::captcha::{
-    filters::{Dots, Grid, Noise, Wave},
     Captcha,
+    filters::{Dots, Grid, Noise, Wave},
 };
 use parking_lot::Mutex;
 use sha2::{Digest as _, Sha256};

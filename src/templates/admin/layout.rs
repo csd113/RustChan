@@ -1,10 +1,10 @@
 //! Admin-panel shell, dashboard, and shared status components.
 
+use super::{AdminPanelFlash, AdminPanelViewModel};
 use super::{
     appearance, backups, base_layout, boards, control_center, escape_html, maintenance, moderation,
     site_health,
 };
-use super::{AdminPanelFlash, AdminPanelViewModel};
 
 /// Renders the complete admin panel page.
 pub(super) fn render(view: &AdminPanelViewModel<'_>) -> String {

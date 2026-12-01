@@ -1,6 +1,6 @@
 //! JPEG metadata removal without touching the compressed image data.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use std::io::Read as _;
 use std::path::Path;
 

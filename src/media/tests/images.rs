@@ -1,7 +1,7 @@
 //! Regressions for transparent edges, animation fallback, and atomic output.
 
 use super::{ImageBudget, ImageFailure};
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 use image::{AnimationDecoder as _, DynamicImage, Rgba, RgbaImage};
 
 /// Invisible RGB must not tint visible edges, including very faint pixels.

@@ -1,15 +1,15 @@
 //! Authenticated, CSRF-protected version checks. Downloads and installation are manual.
 
-use super::{require_admin_post_origin_and_csrf, require_admin_session_sid, SESSION_COOKIE};
+use super::{SESSION_COOKIE, require_admin_post_origin_and_csrf, require_admin_session_sid};
 use crate::{
     error::{AppError, Result},
     middleware::AppState,
 };
 use axum::{
+    Json,
     extract::{Form, State},
     http::HeaderMap,
     response::{IntoResponse as _, Response},
-    Json,
 };
 use axum_extra::extract::cookie::CookieJar;
 

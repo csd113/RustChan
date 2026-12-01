@@ -1,6 +1,6 @@
 //! Cross-process settings leases and durable atomic file replacement.
 
-use anyhow::{ensure, Context as _};
+use anyhow::{Context as _, ensure};
 use std::io::Write as _;
 use std::path::Path;
 

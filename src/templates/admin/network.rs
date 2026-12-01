@@ -25,14 +25,29 @@ pub(super) fn render_section(
     description: &str,
 ) -> String {
     let Ok(fields) = fields else {
-        return format!("<section class=\"admin-section\" id=\"{key}\"><h2>{}</h2><p role=\"alert\">Settings could not be read safely. Repair settings.toml or its permissions before saving.</p></section>", escape_html(label));
+        return format!(
+            "<section class=\"admin-section\" id=\"{key}\"><h2>{}</h2><p role=\"alert\">Settings could not be read safely. Repair settings.toml or its permissions before saving.</p></section>",
+            escape_html(label)
+        );
     };
     let mut controls = render_control_groups(fields, key);
     if key == "https" {
         controls.push_str("<p><label><input type=\"checkbox\" name=\"confirm_https_access\" value=\"1\"> I have verified native HTTPS access at the active HTTPS port before requiring HTTPS.</label> Enable native HTTPS and restart first; verify access before disabling plaintext application access. Keep a service-host rollback path.</p>");
     }
     let capabilities = if key == "https" {
-        format!("<p class=\"admin-meta-note\">Build support: ACME {}; self-signed development certificates {}. Manual PEM certificates are supported. Saving does not open a listener or contact an issuer. Verify DNS, firewall, launcher and HTTPS reachability before applying an HTTPS-only configuration.</p>", if cfg!(feature = "tls-acme") { "available" } else { "unavailable" }, if cfg!(feature = "tls-self-signed") { "available" } else { "unavailable" })
+        format!(
+            "<p class=\"admin-meta-note\">Build support: ACME {}; self-signed development certificates {}. Manual PEM certificates are supported. Saving does not open a listener or contact an issuer. Verify DNS, firewall, launcher and HTTPS reachability before applying an HTTPS-only configuration.</p>",
+            if cfg!(feature = "tls-acme") {
+                "available"
+            } else {
+                "unavailable"
+            },
+            if cfg!(feature = "tls-self-signed") {
+                "available"
+            } else {
+                "unavailable"
+            }
+        )
     } else {
         String::new()
     };
@@ -133,7 +148,12 @@ fn render_control_groups(fields: &[SettingField], section: &str) -> String {
             .filter(|f| keys.contains(&f.definition.key))
             .map(render_field)
             .collect::<String>();
-        crate::templates::append_html(&mut output, format_args!( "<fieldset class=\"admin-settings-group\"><legend>{label}</legend><div class=\"admin-settings-grid\">{controls}</div></fieldset>"));
+        crate::templates::append_html(
+            &mut output,
+            format_args!(
+                "<fieldset class=\"admin-settings-group\"><legend>{label}</legend><div class=\"admin-settings-grid\">{controls}</div></fieldset>"
+            ),
+        );
     }
     output
 }

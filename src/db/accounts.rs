@@ -1,6 +1,6 @@
 //! Transactional administrator account management with credential reauthentication.
 
-use anyhow::{ensure, Context as _};
+use anyhow::{Context as _, ensure};
 use rusqlite::Connection;
 
 /// Account workflows; password changes also revoke the target's sessions.

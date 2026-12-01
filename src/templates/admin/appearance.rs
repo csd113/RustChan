@@ -1,10 +1,10 @@
 //! Appearance, theme, favicon, and banner sections of the admin panel.
 
-use super::{board_settings_form_id, escape_html, AdminPanelViewModel};
+use super::{AdminPanelViewModel, board_settings_form_id, escape_html};
 use crate::models::{BannerAsset, BannerTargetType, Board, BoardBannerMode};
 use crate::theme_builder::{
-    builder_defaults_for_preset, parse_builder_config, ThemeBuilderConfig, ThemeDensity,
-    ThemeFontFamily, BUILDER_PRESETS,
+    BUILDER_PRESETS, ThemeBuilderConfig, ThemeDensity, ThemeFontFamily,
+    builder_defaults_for_preset, parse_builder_config,
 };
 
 /// Renders the general site-identity settings section.
@@ -575,11 +575,14 @@ fn render_builder_preview(config: &ThemeBuilderConfig, slug: &str) -> String {
         ThemeDensity::Compact => ("0.35rem", "0.45rem"),
         ThemeDensity::Cozy => ("0.55rem", "0.75rem"),
     };
-    crate::templates::append_html(&mut preview_style, format_args!(
-        "--theme-preview-radius:{}px;--theme-preview-font:{};--theme-preview-gap:{gap};--theme-preview-pad:{padding};",
-        config.border_radius_px,
-        config.font_family.css_stack(),
-    ));
+    crate::templates::append_html(
+        &mut preview_style,
+        format_args!(
+            "--theme-preview-radius:{}px;--theme-preview-font:{};--theme-preview-gap:{gap};--theme-preview-pad:{padding};",
+            config.border_radius_px,
+            config.font_family.css_stack(),
+        ),
+    );
     format!(
         r##"<section class="theme-builder-preview-card">
   <div class="admin-card-header">

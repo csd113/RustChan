@@ -1,14 +1,14 @@
 //! Container/track inspection without spawning a tool or decoding video frames.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use std::fs::File;
 use std::path::Path;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
-use symphonia::core::codecs::{audio, video, CodecParameters};
+use symphonia::core::codecs::{CodecParameters, audio, video};
 use symphonia::core::common::Limit;
-use symphonia::core::formats::{probe::Hint, FormatOptions, FormatReader, TrackType};
+use symphonia::core::formats::{FormatOptions, FormatReader, TrackType, probe::Hint};
 use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
 use tokio_util::sync::CancellationToken;

@@ -4,26 +4,26 @@ use super::archive::{
 };
 use super::downloads::write_temp_board_download_token;
 use super::http::{
-    log_restore_upload_started, redirect_page_response, restore_auth_preflight,
+    RestoreKind, log_restore_upload_started, redirect_page_response, restore_auth_preflight,
     restore_error_redirect_target, restore_failure_response, restore_start_response,
     restore_success_redirect_target, restore_upload_parse_response, sanitize_board_short_value,
     stream_restore_upload_to_tempfile, validate_saved_backup_reference,
-    validate_streamed_restore_upload, RestoreKind,
+    validate_streamed_restore_upload,
 };
 use super::safety::{
-    create_staging_dir, extract_uploads_to_dir, read_limited_bytes, remap_body_quotelinks,
-    remove_path_if_exists, render_restored_body_html, validate_board_short_name,
-    BOARD_MANIFEST_MAX_BYTES,
+    BOARD_MANIFEST_MAX_BYTES, create_staging_dir, extract_uploads_to_dir, read_limited_bytes,
+    remap_body_quotelinks, remove_path_if_exists, render_restored_body_html,
+    validate_board_short_name,
 };
 use super::{
-    archive, board_backup_dir, board_manifest, full_backup_dir, safety, temp_board_download_dir,
-    RestoreSavedForm, BOARD_BACKUP_RESTORE_SECTION,
+    BOARD_BACKUP_RESTORE_SECTION, RestoreSavedForm, archive, board_backup_dir, board_manifest,
+    full_backup_dir, safety, temp_board_download_dir,
 };
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
 use crate::handlers::admin::{
-    admin_panel_redirect_anchor_open, require_admin_post_origin_and_csrf,
-    require_admin_session_sid, SESSION_COOKIE,
+    SESSION_COOKIE, admin_panel_redirect_anchor_open, require_admin_post_origin_and_csrf,
+    require_admin_session_sid,
 };
 use crate::handlers::is_xml_http_request;
 use crate::middleware::AppState;
@@ -35,7 +35,7 @@ use axum::http::HeaderMap;
 use axum::response::{Redirect, Response};
 use axum::{extract::FromRequest as _, response::IntoResponse as _};
 use axum_extra::extract::cookie::CookieJar;
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 use serde::Deserialize;
 use std::path::{Path, PathBuf};
 
@@ -905,7 +905,8 @@ where
         Err(error) => {
             if let Err(rollback_error) = conn.execute("ROLLBACK", []) {
                 return Err(AppError::Internal(anyhow::anyhow!(
-                    "{restore_label} failed: {error}; rollback failed: {rollback_error}; safety snapshot retained at {}", db_snapshot.display()
+                    "{restore_label} failed: {error}; rollback failed: {rollback_error}; safety snapshot retained at {}",
+                    db_snapshot.display()
                 )));
             }
             super::recovery::finish_restore()?;
@@ -1248,7 +1249,8 @@ pub(in crate::server) async fn board_restore(
         let uploaded_filename = upload.uploaded_filename;
 
         let maintenance_guard = super::recovery::drain_operation(&state, maintenance_guard).await?;
-        let restore_result = crate::middleware::data_access::spawn_blocking({
+
+        crate::middleware::data_access::spawn_blocking({
             let pool = state.db.clone();
             move || -> Result<String> {
                 use std::io::Read as _;
@@ -1390,8 +1392,7 @@ pub(in crate::server) async fn board_restore(
             }
         })
         .await
-        .unwrap_or_else(|e| Err(AppError::Internal(anyhow::anyhow!("Task panicked: {e}"))));
-        restore_result
+        .unwrap_or_else(|e| Err(AppError::Internal(anyhow::anyhow!("Task panicked: {e}"))))
     }
     .await;
 

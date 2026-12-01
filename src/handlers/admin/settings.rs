@@ -14,16 +14,15 @@ use crate::{
 use axum::response::IntoResponse as _;
 use axum::{
     extract::{Form, Multipart, Query, State},
-    http::{header, HeaderMap, HeaderValue},
+    http::{HeaderMap, HeaderValue, header},
     response::{Html, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
 
 use super::{
-    admin_panel_error_redirect_anchor, admin_panel_error_redirect_anchor_open,
+    SESSION_COOKIE, admin_panel_error_redirect_anchor, admin_panel_error_redirect_anchor_open,
     admin_panel_redirect_anchor, admin_panel_redirect_anchor_open, check_admin_csrf_jar,
     require_admin_post_origin_and_csrf, require_admin_session_sid, require_same_origin_request,
-    SESSION_COOKIE,
 };
 
 mod appearance;
@@ -104,12 +103,12 @@ impl AssetMultipartBudget {
         if self.parts > 64 {
             return Err(AppError::BadRequest("Too many multipart fields.".into()));
         }
-        if let Some(name) = field.name() {
-            if name.len() > 128 || !self.names.insert(name.to_owned()) {
-                return Err(AppError::BadRequest(
-                    "Invalid or duplicate multipart field.".into(),
-                ));
-            }
+        if let Some(name) = field.name()
+            && (name.len() > 128 || !self.names.insert(name.to_owned()))
+        {
+            return Err(AppError::BadRequest(
+                "Invalid or duplicate multipart field.".into(),
+            ));
         }
         Ok(())
     }

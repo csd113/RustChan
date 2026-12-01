@@ -1,5 +1,6 @@
 //! Shared suite theme, status tags, formatting and clipped viewports.
 use super::ChanStats;
+use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::{Alignment, Constraint, Rect};
 use ratatui::style::{Color, Modifier, Style};
@@ -7,7 +8,6 @@ use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{
     Block, BorderType, Borders, Cell, Padding, Paragraph, Row, Table, Widget, Wrap,
 };
-use ratatui::Frame;
 
 /// Primary brand and focus color.
 pub(super) const ACCENT: Color = Color::Cyan;

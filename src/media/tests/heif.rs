@@ -1,7 +1,7 @@
 //! Bounded SPS metadata regressions; these never invoke the picture allocator.
 
-use anyhow::{ensure, Result};
-use heic_rs::props::hvcc::{NalArray, NAL_PPS, NAL_SPS};
+use anyhow::{Result, ensure};
+use heic_rs::props::hvcc::{NAL_PPS, NAL_SPS, NalArray};
 
 /// Build only the SPS prefix inspected by preflight, with one constant SPS ID.
 fn sps(width: u32, height: u32) -> Result<Vec<u8>> {
@@ -88,11 +88,11 @@ fn primary_and_alpha_grid_tiles_use_the_same_preflight() -> Result<()> {
         context::Context,
         ftyp::{Brand, FileType},
         meta::{
+            Meta,
             iinf::ItemInfo,
             iloc::{Construction, Extent, ItemLocation},
             iprp::{Association, Properties},
             iref::{ItemReference, RefKind},
-            Meta,
         },
     };
     let small = sps(16, 16)?;

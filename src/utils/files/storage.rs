@@ -5,7 +5,7 @@ use uuid::Uuid;
 use super::disk_space::check_disk_space;
 use super::jpeg::strip_jpeg_exif_file;
 use super::mime::detect_mime_type;
-use super::{UploadRejection, AMBIGUOUS_WEBM_MIME};
+use super::{AMBIGUOUS_WEBM_MIME, UploadRejection};
 
 /// Metadata describing a persisted upload and its generated thumbnail.
 #[derive(Debug)]

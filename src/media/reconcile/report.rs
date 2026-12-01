@@ -325,10 +325,10 @@ impl AuditReport {
             .copied()
             .unwrap_or_default()
             .saturating_add(bytes);
-        if self.examples.len() < example_limit {
-            if let Some(example) = example {
-                self.examples.push(example);
-            }
+        if self.examples.len() < example_limit
+            && let Some(example) = example
+        {
+            self.examples.push(example);
         }
     }
 

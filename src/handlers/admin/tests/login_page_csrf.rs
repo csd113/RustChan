@@ -2,7 +2,7 @@
 
 #[test]
 fn login_preferences_use_public_tokens_from_the_login_cookie() -> anyhow::Result<()> {
-    use super::{ensure_admin_login_csrf, ADMIN_LOGIN_CSRF_SCOPE};
+    use super::{ADMIN_LOGIN_CSRF_SCOPE, ensure_admin_login_csrf};
     use axum::http::HeaderMap;
     use axum_extra::extract::cookie::{Cookie, CookieJar};
 

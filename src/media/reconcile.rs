@@ -28,7 +28,7 @@ pub use report::{
 };
 
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::ffi::OsStr;
@@ -750,12 +750,12 @@ fn collect_boards(
             continue;
         }
         let folded = board.to_ascii_lowercase();
-        if let Some(other) = casefold.insert(folded, board.clone()) {
-            if other != board {
-                let _other_conflict_inserted = model.case_conflict_boards.insert(other);
-                let _board_conflict_inserted = model.case_conflict_boards.insert(board.clone());
-                model.global_ambiguity = true;
-            }
+        if let Some(other) = casefold.insert(folded, board.clone())
+            && other != board
+        {
+            let _other_conflict_inserted = model.case_conflict_boards.insert(other);
+            let _board_conflict_inserted = model.case_conflict_boards.insert(board.clone());
+            model.global_ambiguity = true;
         }
         let _previous_board_name = model.boards_by_id.insert(board_id, board.clone());
         let _board_inserted = model.boards.insert(board);
@@ -1548,14 +1548,14 @@ fn audit_references(
             Ok(None) => (classify_missing_reference(upload_root, record), 0),
             Err(_) => (AuditClassification::UnsafePath, 0),
         };
-        if record.source == ReferenceSource::Hash && record.category == MediaCategory::Original {
-            if let Some(candidate) = model
+        if record.source == ReferenceSource::Hash
+            && record.category == MediaCategory::Original
+            && let Some(candidate) = model
                 .hash_candidates
                 .iter_mut()
                 .find(|candidate| candidate.file_path == record.path)
-            {
-                candidate.classification = classification;
-            }
+        {
+            candidate.classification = classification;
         }
         report.record(
             classification,

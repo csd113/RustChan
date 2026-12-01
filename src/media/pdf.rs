@@ -4,19 +4,19 @@
 //! Direct Flate streams are expanded under an aggregate cap and inspected before
 //! rendering. Recursive resources and inline images still use the placeholder.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use hayro::hayro_interpret::util::TransformExt as _;
 use hayro::hayro_interpret::{InterpreterSettings, RenderContent};
+use hayro::hayro_syntax::Pdf;
 use hayro::hayro_syntax::content::Operator;
 use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, Object, ObjectIdentifier};
 use hayro::hayro_syntax::reader::{Reader, ReaderExt as _};
-use hayro::hayro_syntax::Pdf;
 use hayro::{RenderCache, RenderSettings};
 use std::collections::BTreeMap;
 use std::io::Read as _;
 use std::path::Path;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Maximum source size admitted to the in-process preview renderer.
 const MAX_PREVIEW_BYTES: u64 = 2 * 1024 * 1024;

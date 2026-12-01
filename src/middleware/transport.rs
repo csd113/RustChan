@@ -1,8 +1,7 @@
 use axum::{
     extract::{ConnectInfo, FromRequestParts},
-    http::{request::Parts, StatusCode},
+    http::{StatusCode, request::Parts},
 };
-use std::future::Future;
 use std::net::SocketAddr;
 
 #[derive(Clone, Copy, Debug, Default)]

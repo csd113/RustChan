@@ -4,8 +4,8 @@
 )]
 //! Drainable access to the live database and its associated files.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::{future::Future, sync::Arc};
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// Shared ownership keeps detached blocking work inside the drain boundary.

@@ -109,7 +109,14 @@ pub fn render_runtime_settings(
     fields: &Result<Vec<crate::config::admin::SettingField>, String>,
     csrf: &str,
 ) -> String {
-    network::render_section(fields, csrf, section.key(), section.label(), &format!("/admin/config/{}", section.route_key()), "Process configuration. Existing board preferences and live maintenance tools remain available in their sections.")
+    network::render_section(
+        fields,
+        csrf,
+        section.key(),
+        section.label(),
+        &format!("/admin/config/{}", section.route_key()),
+        "Process configuration. Existing board preferences and live maintenance tools remain available in their sections.",
+    )
 }
 
 /// Complete input model for the administrator control panel.

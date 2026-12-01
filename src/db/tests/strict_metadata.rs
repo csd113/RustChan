@@ -1,6 +1,6 @@
 //! Upgrade must preserve board data, relationships, constraints and opt-in state.
 
-use anyhow::{ensure, Result};
+use anyhow::{Result, ensure};
 
 /// Rebuilding an old board must neither enable the policy nor damage its data.
 #[test]

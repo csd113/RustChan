@@ -2,7 +2,7 @@
 use anyhow::Context as _;
 use serde::Deserialize;
 use std::env;
-use std::io::{stderr, stdout, Write as _};
+use std::io::{Write as _, stderr, stdout};
 use std::path::Component;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};

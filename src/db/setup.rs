@@ -1,5 +1,5 @@
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 
 /// Site-setting key containing the initial setup completion timestamp.
 pub const SETUP_COMPLETED_AT_KEY: &str = "setup_completed_at";

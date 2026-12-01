@@ -1,6 +1,6 @@
 //! Regression for periodic filesystem replay closing request admission without work.
-use super::{pending_fs_replay_tick, DataAccess, MaintenanceGate};
-use anyhow::{ensure, Context as _, Result};
+use super::{DataAccess, MaintenanceGate, pending_fs_replay_tick};
+use anyhow::{Context as _, Result, ensure};
 use std::{fs, time::Duration};
 
 #[tokio::test]

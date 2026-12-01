@@ -1,6 +1,6 @@
 //! Bounded repair of durable media-job and post-processing state.
 
-use super::{media_job_identity, transcoded_webm_name, Job};
+use super::{Job, media_job_identity, transcoded_webm_name};
 use crate::config::CONFIG;
 use crate::db::DbPool;
 use anyhow::{Context as _, Result};

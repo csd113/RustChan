@@ -22,20 +22,20 @@ mod panel;
 #[path = "tests/csrf.rs"]
 mod tests;
 
-pub(in crate::server) use logs::admin_live_log;
 #[expect(
     unused_imports,
     reason = "preserve the existing query type facade even though route consumers infer it"
 )]
 pub(in crate::server) use logs::LiveLogQuery;
-pub(in crate::server) use panel::{
-    admin_panel, admin_site_health_jobs, dismiss_failed_site_health_jobs,
-};
+pub(in crate::server) use logs::admin_live_log;
 #[expect(
     unused_imports,
     reason = "preserve the existing query and form type facade even though route consumers infer them"
 )]
 pub(in crate::server) use panel::{AdminPanelQuery, DismissFailedJobsForm};
+pub(in crate::server) use panel::{
+    admin_panel, admin_site_health_jobs, dismiss_failed_site_health_jobs,
+};
 pub(in crate::server) mod auth;
 /// Explicit administrator settings restarts.
 pub(in crate::server) mod restart;

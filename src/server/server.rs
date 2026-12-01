@@ -7,14 +7,14 @@ use dashmap::DashMap;
 use std::future::pending;
 use std::net::{IpAddr, SocketAddr};
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
     Arc, LazyLock,
+    atomic::{AtomicU64, Ordering},
 };
 use std::time::{Duration, Instant};
 
 use crate::config::{
-    check_cookie_secret_rotation, data_dir, generate_settings_file_if_missing,
-    migrate_runtime_layout_if_needed, CONFIG,
+    CONFIG, check_cookie_secret_rotation, data_dir, generate_settings_file_if_missing,
+    migrate_runtime_layout_if_needed,
 };
 use crate::middleware::AppState;
 
@@ -1295,13 +1295,12 @@ async fn run_server_lifecycle(
             handle.abort();
         }
     }
-    if let Some(mut handle) = tor_handle {
-        if tokio::time::timeout_at(deadline, &mut handle)
+    if let Some(mut handle) = tor_handle
+        && tokio::time::timeout_at(deadline, &mut handle)
             .await
             .is_err()
-        {
-            handle.abort();
-        }
+    {
+        handle.abort();
     }
     let drain = async { while background_tasks.join_next().await.is_some() {} };
     if tokio::time::timeout_at(deadline, drain).await.is_err() {
@@ -1315,7 +1314,9 @@ async fn run_server_lifecycle(
         .await
         .is_err()
     {
-        anyhow::bail!("Shutdown deadline reached with admitted console work still running; final checkpoint skipped, SQLite WAL recovery remains available");
+        anyhow::bail!(
+            "Shutdown deadline reached with admitted console work still running; final checkpoint skipped, SQLite WAL recovery remains available"
+        );
     }
     drop(operations);
     let checkpoint_pool = pool.clone();
@@ -1866,12 +1867,13 @@ async fn onion_location_middleware(
             .as_deref()
             .is_some_and(|host| host.eq_ignore_ascii_case(&addr));
 
-        if is_html && !already_on_onion {
-            if let Ok(val) = header::HeaderValue::from_str(&format!("http://{addr}")) {
-                let _previous_value = resp
-                    .headers_mut()
-                    .insert(header::HeaderName::from_static("onion-location"), val);
-            }
+        if is_html
+            && !already_on_onion
+            && let Ok(val) = header::HeaderValue::from_str(&format!("http://{addr}"))
+        {
+            let _previous_value = resp
+                .headers_mut()
+                .insert(header::HeaderName::from_static("onion-location"), val);
         }
     }
 

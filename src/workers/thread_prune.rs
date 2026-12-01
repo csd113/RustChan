@@ -1,6 +1,6 @@
 //! Current-policy thread retention and bounded durable-intent recovery.
 
-use super::{log_thread_prune_schedule, Job};
+use super::{Job, log_thread_prune_schedule};
 use crate::config::CONFIG;
 use crate::db::DbPool;
 use anyhow::{Context as _, Result};

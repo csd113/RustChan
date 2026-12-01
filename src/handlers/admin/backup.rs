@@ -15,7 +15,7 @@ use crate::{
 };
 use axum::{
     extract::{Form, Query, State},
-    http::{header, HeaderMap},
+    http::{HeaderMap, header},
     response::{IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
@@ -27,7 +27,7 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio_util::io::ReaderStream;
 
-use super::{check_admin_csrf_jar, require_admin_session_sid, SESSION_COOKIE};
+use super::{SESSION_COOKIE, check_admin_csrf_jar, require_admin_session_sid};
 
 mod archive;
 mod board_manifest;
@@ -49,7 +49,7 @@ pub(in crate::server) use storage::BackupStorageMode;
 pub(in crate::server) use create::*;
 pub(in crate::server) use downloads::{backup_progress_json, delete_backup, download_backup};
 pub(in crate::server) use http::backup_request_logging_middleware;
-pub(in crate::server) use listing::{list_backup_files, BackupListKind};
+pub(in crate::server) use listing::{BackupListKind, list_backup_files};
 pub(in crate::server) use recovery::reconcile_startup;
 pub(in crate::server) use restore_board::{
     board_restore, extract_board_from_full_backup, restore_saved_board_backup,

@@ -12,23 +12,23 @@
 mod events;
 
 use events::{
-    is_external_source, is_tor_target, prepare_event_fields, write_event_fields, LogEventFields,
-    TorDescriptorTimeoutLimiter, TOR_DESCRIPTOR_TIMEOUT_SUPPRESSION_WINDOW,
+    LogEventFields, TOR_DESCRIPTOR_TIMEOUT_SUPPRESSION_WINDOW, TorDescriptorTimeoutLimiter,
+    is_external_source, is_tor_target, prepare_event_fields, write_event_fields,
 };
 
 use std::fmt;
 use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tracing::{Event, Level, Metadata, Subscriber};
-use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::fmt::MakeWriter;
+use tracing_subscriber::fmt::format::Writer;
 use tracing_subscriber::{
+    EnvFilter,
     layer::{Context, Layer, SubscriberExt as _},
     util::SubscriberInitExt as _,
-    EnvFilter,
 };
 
 // Shared console write lock
@@ -408,18 +408,18 @@ fn format_file_event(
     //     board; the call site is rarely the interesting part.
     // • WARN/ERROR events are rare and almost always need follow-up
     //     having the exact file:line avoids a grep → blame cycle.
-    if matches!(level, Level::ERROR | Level::WARN) {
-        if let (Some(file), Some(line)) = (meta.file(), meta.line()) {
-            if is_external_source(file) {
-                writeln!(writer)?;
-                return Ok(());
-            }
-            // Trim the leading "src/" that Rust adds to all file paths so
-            // the suffix stays compact: "(db/posts.rs:79)" not
-            // "(src/db/posts.rs:79)".
-            let trimmed = file.strip_prefix("src/").unwrap_or(file);
-            write!(writer, "  ({trimmed}:{line})")?;
+    if matches!(level, Level::ERROR | Level::WARN)
+        && let (Some(file), Some(line)) = (meta.file(), meta.line())
+    {
+        if is_external_source(file) {
+            writeln!(writer)?;
+            return Ok(());
         }
+        // Trim the leading "src/" that Rust adds to all file paths so
+        // the suffix stays compact: "(db/posts.rs:79)" not
+        // "(src/db/posts.rs:79)".
+        let trimmed = file.strip_prefix("src/").unwrap_or(file);
+        write!(writer, "  ({trimmed}:{line})")?;
     }
 
     writeln!(writer)

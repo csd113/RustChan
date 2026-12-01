@@ -1,6 +1,6 @@
 //! Bounded Ogg validation for Speex and discrete Opus logical streams.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{Read as _, Seek as _};

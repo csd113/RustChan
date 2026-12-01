@@ -22,10 +22,10 @@ mod state;
 /// Request transport metadata and cookie context.
 mod transport;
 
-pub use backup_progress::{backup_phase, BackupProgress};
+pub use backup_progress::{BackupProgress, backup_phase};
 pub use csrf::{validate_csrf, validate_signed_csrf};
 
-pub use ip::{extract_ip, ClientIp};
+pub use ip::{ClientIp, extract_ip};
 pub use normalize::normalize_trailing_slash;
 pub use rate_limit::rate_limit_middleware;
 

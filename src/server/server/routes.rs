@@ -1,10 +1,10 @@
 //! Route-group composition for the HTTP server.
 
 use axum::{
+    Router,
     extract::DefaultBodyLimit,
     middleware as axum_middleware,
     routing::{get, post},
-    Router,
 };
 
 use crate::middleware::AppState;

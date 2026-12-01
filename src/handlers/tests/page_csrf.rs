@@ -12,7 +12,7 @@ pub(crate) fn check_action_page_csrf(
     action: &str,
 ) -> anyhow::Result<String> {
     use crate::middleware::{validate_csrf, validate_signed_csrf};
-    use anyhow::{ensure, Context as _};
+    use anyhow::{Context as _, ensure};
 
     let forms = regex::Regex::new(r#"<form\b[^>]*action="([^"]+)"[^>]*>([\s\S]*?)</form>"#)?;
     let field = regex::Regex::new(r#"name="_csrf"\s+value="([^"]+)""#)?;

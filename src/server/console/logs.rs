@@ -1,13 +1,13 @@
 //! Bounded disk log tail, filtering and follow/pause rendering.
 use super::state::ConsoleState;
 use super::widgets::{
-    format_number, panel, render_centered_state, ACCENT, DANGER, MUTED, SUCCESS, WARNING,
+    ACCENT, DANGER, MUTED, SUCCESS, WARNING, format_number, panel, render_centered_state,
 };
+use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Widget};
-use ratatui::Frame;
 use std::path::{Path, PathBuf};
 
 /// Maximum retained log bytes.
@@ -86,11 +86,11 @@ pub(super) fn render_logs(
     block.render(body_area, frame.buffer_mut());
 
     app.selected_log = None;
-    if let Some(error) = &logs.error {
-        if lines.is_empty() {
-            render_centered_state(frame.buffer_mut(), inner, "LOG ERROR", error, DANGER);
-            return;
-        }
+    if let Some(error) = &logs.error
+        && lines.is_empty()
+    {
+        render_centered_state(frame.buffer_mut(), inner, "LOG ERROR", error, DANGER);
+        return;
     }
     if lines.is_empty() {
         app.selected_log = None;
@@ -152,7 +152,7 @@ pub fn load_log_snapshot() -> LogSnapshot {
                     "Log directory cannot be read; check permissions and storage.".to_owned(),
                 ),
                 ..LogSnapshot::default()
-            }
+            };
         }
     };
     let source = path

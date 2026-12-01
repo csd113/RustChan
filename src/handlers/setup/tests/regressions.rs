@@ -1,9 +1,9 @@
 //! Confirmed setup failures must be rejected before review or supplied with a separate secret.
 
 use super::{
-    hidden_form_fields, make_pending_hash_cookie, parse_setup_form, parse_setup_form_inner,
-    pending_hash_from_cookie, setup_upload_maximum, SetupPasswordKind, SetupPreset,
-    SetupWizardForm, MIB_I64,
+    MIB_I64, SetupPasswordKind, SetupPreset, SetupWizardForm, hidden_form_fields,
+    make_pending_hash_cookie, parse_setup_form, parse_setup_form_inner, pending_hash_from_cookie,
+    setup_upload_maximum,
 };
 use axum::http::HeaderMap;
 use axum_extra::extract::cookie::{Cookie, CookieJar};
@@ -99,7 +99,7 @@ fn setup_preferences_keep_public_tokens_through_review_and_errors() -> anyhow::R
         db, handlers::csrf_test_support::check_action_page_csrf, middleware::SecureCookieContext,
     };
     use anyhow::ensure;
-    use axum::http::{header, HeaderValue};
+    use axum::http::{HeaderValue, header};
 
     let context = SecureCookieContext::default();
     let mut headers = HeaderMap::new();

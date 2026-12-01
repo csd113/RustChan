@@ -1,13 +1,13 @@
 use super::{
+    ADMIN_SESSION_COOKIE, AppError, AppState, BoardAccessContext, BoardAccessDecision,
+    BoardAccessRequirement, CONFIG, CookieJar, HashMap, HashSet, HeaderMap, HeaderValue, Html,
+    Path, Query, Redirect, Response, Result, SecureCookieContext, State, StatusCode,
     activity_html_cache_control, admin_scoped_csrf_token, board_access_cookie_from_jar,
     board_access_denied_response, board_access_preflight, board_activity_markers_from_jar,
     can_view_board, current_theme_from_jar, db, ensure_csrf_for_request, has_nsfw_consent, header,
     index_reply_previews, index_threads_per_page, latest_visible_thread_marker_tuple,
     prune_board_activity_markers, remember_board_activity, remember_visible_thread_activity,
     render, sha256_hex, templates, thread_activity_markers_from_jar, user_preferences_from_jar,
-    AppError, AppState, BoardAccessContext, BoardAccessDecision, BoardAccessRequirement, CookieJar,
-    HashMap, HashSet, HeaderMap, HeaderValue, Html, Path, Query, Redirect, Response, Result,
-    SecureCookieContext, State, StatusCode, ADMIN_SESSION_COOKIE, CONFIG,
 };
 use axum::response::IntoResponse as _;
 
@@ -182,15 +182,13 @@ pub(in crate::server) async fn index(
         .and_then(|short| board_stats.iter().find(|s| s.board.short_name == *short))
         .map(|s| &s.board);
 
-    if nsfw_consent {
-        if let Some(board) = nsfw_prompt_board {
-            let redirect_to = if board.access_mode.requires_view_password() {
-                format!("/{}/unlock", board.short_name)
-            } else {
-                format!("/{}/catalog", board.short_name)
-            };
-            return Ok((jar, Redirect::to(&redirect_to)).into_response());
-        }
+    if nsfw_consent && let Some(board) = nsfw_prompt_board {
+        let redirect_to = if board.access_mode.requires_view_password() {
+            format!("/{}/unlock", board.short_name)
+        } else {
+            format!("/{}/catalog", board.short_name)
+        };
+        return Ok((jar, Redirect::to(&redirect_to)).into_response());
     }
 
     let mut response = Html(templates::index_page(

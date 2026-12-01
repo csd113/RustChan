@@ -1,10 +1,10 @@
 //! Typed state and keyboard transitions for the full-screen console.
 
 use super::browse::ViewFilter;
-use super::forms::{handle_form_key, FormAction};
 pub use super::forms::{FieldValue, FormField, FormFieldId, FormKind, FormState};
+use super::forms::{FormAction, handle_form_key};
 use super::input::KeyEvent;
-use super::telemetry::{timestamp, TaskRow};
+use super::telemetry::{TaskRow, timestamp};
 use std::fmt;
 use std::time::{Duration, Instant};
 
@@ -109,10 +109,10 @@ pub struct BoardListState {
 impl BoardListState {
     /// Keep the selected board stable when rows are inserted or removed.
     pub fn reconcile_rows(&mut self, rows: &[(String, i64, i64)]) {
-        if let Some(short) = &self.selected_short {
-            if let Some(index) = rows.iter().position(|(name, _, _)| name == short) {
-                self.selected = Some(index);
-            }
+        if let Some(short) = &self.selected_short
+            && let Some(index) = rows.iter().position(|(name, _, _)| name == short)
+        {
+            self.selected = Some(index);
         }
         self.reconcile(rows.len());
         self.selected_short = self
@@ -263,10 +263,10 @@ impl ConsoleState {
             .iter()
             .filter(|task| self.task_filter.task_matches(task))
             .collect();
-        if let Some(id) = &self.tasks.selected_short {
-            if let Some(index) = tasks.iter().position(|task| &task.id == id) {
-                self.tasks.selected = Some(index);
-            }
+        if let Some(id) = &self.tasks.selected_short
+            && let Some(index) = tasks.iter().position(|task| &task.id == id)
+        {
+            self.tasks.selected = Some(index);
         }
         self.tasks.reconcile(tasks.len());
         self.task_filter.row_count = tasks.len();
@@ -439,12 +439,12 @@ impl ConsoleState {
                 return ConsoleAction::None;
             }
         }
-        if let KeyEvent::Character(character) = key {
-            if let Some(screen) = Screen::from_number(*character) {
-                self.screen = screen;
-                self.notice = None;
-                return ConsoleAction::None;
-            }
+        if let KeyEvent::Character(character) = key
+            && let Some(screen) = Screen::from_number(*character)
+        {
+            self.screen = screen;
+            self.notice = None;
+            return ConsoleAction::None;
         }
 
         match key {

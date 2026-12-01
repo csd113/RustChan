@@ -52,10 +52,10 @@ impl Drop for StagingDirectories {
             return;
         }
         for path in &self.paths {
-            if let Err(error) = std::fs::remove_dir_all(path) {
-                if error.kind() != std::io::ErrorKind::NotFound {
-                    tracing::warn!(path = %path.display(), %error, "Could not remove restore staging directory");
-                }
+            if let Err(error) = std::fs::remove_dir_all(path)
+                && error.kind() != std::io::ErrorKind::NotFound
+            {
+                tracing::warn!(path = %path.display(), %error, "Could not remove restore staging directory");
             }
         }
     }
@@ -115,14 +115,14 @@ fn sqlite_db_and_sidecar_paths(path: &Path) -> Vec<PathBuf> {
 /// Removes `SQLite` database and sidecars.
 fn remove_sqlite_db_and_sidecars(path: &Path) {
     for candidate in sqlite_db_and_sidecar_paths(path) {
-        if let Err(error) = std::fs::remove_file(&candidate) {
-            if error.kind() != std::io::ErrorKind::NotFound {
-                tracing::warn!(
-                    path = %candidate.display(),
-                    %error,
-                    "Failed to remove full restore temporary SQLite file"
-                );
-            }
+        if let Err(error) = std::fs::remove_file(&candidate)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(
+                path = %candidate.display(),
+                %error,
+                "Failed to remove full restore temporary SQLite file"
+            );
         }
     }
 }

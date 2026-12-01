@@ -1,7 +1,7 @@
 use super::{
-    admin_panel_error_redirect_anchor, admin_panel_redirect_anchor, checkbox_is_on, db, header,
-    require_admin_post_origin_and_csrf, require_admin_session_sid, AppError, AppState, CookieJar,
-    Form, HeaderMap, HeaderValue, Html, Query, Response, Result, State, CONFIG, SESSION_COOKIE,
+    AppError, AppState, CONFIG, CookieJar, Form, HeaderMap, HeaderValue, Html, Query, Response,
+    Result, SESSION_COOKIE, State, admin_panel_error_redirect_anchor, admin_panel_redirect_anchor,
+    checkbox_is_on, db, header, require_admin_post_origin_and_csrf, require_admin_session_sid,
 };
 use axum::response::IntoResponse as _;
 use serde::Deserialize;
@@ -657,19 +657,19 @@ fn render_db_repair_status_response(
     requested_job_id: Option<u64>,
 ) -> Response {
     let current_theme = crate::handlers::board::current_theme_from_jar(jar);
-    if let Some(requested_job_id) = requested_job_id {
-        if Some(requested_job_id) != status.job_id() {
-            return (
-                jar.clone(),
-                Html(crate::templates::admin_db_repair_stale_page(
-                    csrf,
-                    requested_job_id,
-                    status.job_id(),
-                    current_theme.as_deref(),
-                )),
-            )
-                .into_response();
-        }
+    if let Some(requested_job_id) = requested_job_id
+        && Some(requested_job_id) != status.job_id()
+    {
+        return (
+            jar.clone(),
+            Html(crate::templates::admin_db_repair_stale_page(
+                csrf,
+                requested_job_id,
+                status.job_id(),
+                current_theme.as_deref(),
+            )),
+        )
+            .into_response();
     }
 
     match status {

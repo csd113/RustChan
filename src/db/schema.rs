@@ -1,10 +1,10 @@
-use anyhow::{bail, Context as _, Result};
+use anyhow::{Context as _, Result, bail};
 use rusqlite::OptionalExtension as _;
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::migrations::{
-    read_schema_version, stamp_schema_version, stamp_schema_version_in_transaction,
-    BASELINE_SCHEMA_VERSION,
+    BASELINE_SCHEMA_VERSION, read_schema_version, stamp_schema_version,
+    stamp_schema_version_in_transaction,
 };
 
 /// Complete baseline table definitions for a fresh database.
@@ -709,10 +709,10 @@ pub(super) fn verify_database_schema(conn: &rusqlite::Connection) -> Result<()> 
 /// Repair recognized legacy drift and stamp a structurally valid baseline.
 pub(super) fn normalize_database_schema_version(conn: &rusqlite::Connection) -> Result<()> {
     let version_object_type = schema_version_object_type(conn)?;
-    if let Some(object_type) = version_object_type.as_deref() {
-        if object_type != "table" {
-            bail!("schema_version is a {object_type}, expected a table");
-        }
+    if let Some(object_type) = version_object_type.as_deref()
+        && object_type != "table"
+    {
+        bail!("schema_version is a {object_type}, expected a table");
     }
     repair_known_legacy_baseline_drift(conn)?;
     verify_database_schema_structure(conn)?;
@@ -1053,8 +1053,9 @@ fn schema_objects_are_legacy_repairable(expected: &SchemaShape, actual: &SchemaS
 /// Return whether SQL exactly describes a removed redundant index.
 fn is_redundant_legacy_index(name: &str, sql: &str) -> bool {
     let expected = match name {
-        "idx_threads_board_sticky_bumped" =>
-            "CREATE INDEX idx_threads_board_sticky_bumped ON threads(board_id, sticky DESC, bumped_at DESC)",
+        "idx_threads_board_sticky_bumped" => {
+            "CREATE INDEX idx_threads_board_sticky_bumped ON threads(board_id, sticky DESC, bumped_at DESC)"
+        }
         "idx_file_hashes" => "CREATE INDEX idx_file_hashes ON file_hashes(sha256)",
         "idx_posts_thread_id" => "CREATE INDEX idx_posts_thread_id ON posts(thread_id)",
         _ => return false,

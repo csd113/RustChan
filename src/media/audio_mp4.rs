@@ -1,6 +1,6 @@
 //! Bounded MP4 metadata supplements: edit timing and video codec declarations.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom};
 use std::path::Path;

@@ -92,13 +92,11 @@ const fn upload_progress_row() -> &'static str {
 }
 
 /// MIME types and extensions accepted by the audio input.
-const AUDIO_ACCEPT: &str =
-    "audio/mpeg,audio/mp3,audio/ogg,application/ogg,audio/oga,audio/opus,audio/flac,audio/x-flac,audio/wav,audio/wave,audio/x-wav,audio/vnd.wave,audio/mp4,audio/m4a,audio/x-m4a,audio/aac,audio/x-aac,audio/webm,.mp3,.ogg,.oga,.opus,.flac,.wav,.m4a,.aac,.webm";
+const AUDIO_ACCEPT: &str = "audio/mpeg,audio/mp3,audio/ogg,application/ogg,audio/oga,audio/opus,audio/flac,audio/x-flac,audio/wav,audio/wave,audio/x-wav,audio/vnd.wave,audio/mp4,audio/m4a,audio/x-m4a,audio/aac,audio/x-aac,audio/webm,.mp3,.ogg,.oga,.opus,.flac,.wav,.m4a,.aac,.webm";
 /// MIME types and extensions accepted by the video input.
 const VIDEO_ACCEPT: &str = "video/mp4,video/webm,video/x-matroska,video/matroska,.mp4,.webm,.mkv";
 /// MIME types and extensions accepted by the image input.
-const IMAGE_ACCEPT: &str =
-    "image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,image/bmp,image/x-ms-bmp,image/tiff,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.bmp,.tif,.tiff";
+const IMAGE_ACCEPT: &str = "image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,image/bmp,image/x-ms-bmp,image/tiff,.jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.bmp,.tif,.tiff";
 /// Formats currently supported by the strict metadata sanitizer.
 const STRICT_IMAGE_ACCEPT: &str = "image/jpeg,image/png,image/gif,image/webp,image/bmp,image/x-ms-bmp,.jpg,.jpeg,.png,.gif,.webp,.bmp";
 /// Maximum number of characters in a poll option.
@@ -196,7 +194,12 @@ fn single_upload_accept_and_hint(
 ) -> (String, String) {
     let (image_mb, video_mb, audio_mb, pdf_mb, generic_upload_mb) = limits;
     if board.strict_metadata_uploads {
-        return (STRICT_IMAGE_ACCEPT.to_owned(), format!("Metadata-safe uploads required · jpg/static png/bmp/gif/webp · max {image_mb} MiB. Re-encoded as WebP; unsupported files and failed conversions are rejected. Does not remove identifying image content."));
+        return (
+            STRICT_IMAGE_ACCEPT.to_owned(),
+            format!(
+                "Metadata-safe uploads required · jpg/static png/bmp/gif/webp · max {image_mb} MiB. Re-encoded as WebP; unsupported files and failed conversions are rejected. Does not remove identifying image content."
+            ),
+        );
     }
     let mut accept_parts: Vec<&str> = Vec::new();
     let mut hint_parts: Vec<String> = Vec::new();

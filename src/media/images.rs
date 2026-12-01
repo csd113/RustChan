@@ -5,7 +5,7 @@
 //! disposal and transparency without implementing another pixel codec.
 
 use super::image_budget::{BudgetWriter, ImageBudget, ImageFailure};
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use image::codecs::{gif::GifDecoder, webp::WebPDecoder};
 use image::{AnimationDecoder as _, DynamicImage, ImageDecoder as _, ImageFormat, RgbaImage};
 use std::fs::File;

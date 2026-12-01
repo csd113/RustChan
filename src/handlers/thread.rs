@@ -11,18 +11,19 @@ use crate::{
     db::{self},
     error::{AppError, Result},
     handlers::{
+        PostFormData,
         board::{
-            admin_scoped_csrf_token, check_csrf_jar, ensure_csrf_for_request,
-            ensure_csrf_with_secure, BoardAccessContext,
+            BoardAccessContext, admin_scoped_csrf_token, check_csrf_jar, ensure_csrf_for_request,
+            ensure_csrf_with_secure,
         },
-        is_xml_http_request, parse_post_multipart, posting, render, PostFormData,
+        is_xml_http_request, parse_post_multipart, posting, render,
     },
     middleware::AppState,
     utils::crypto::hash_ip,
 };
 use axum::{
     extract::{Form, Multipart, Path, Query, State},
-    http::{header, HeaderMap, HeaderValue, StatusCode},
+    http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
@@ -1123,19 +1124,19 @@ pub(in crate::server) async fn delete_own_post(
                 },
             )?;
 
-            if let Some(deleted) = deleted.as_ref() {
-                if let Err(error) = crate::pending_fs::finalize_delete_files_payload(
+            if let Some(deleted) = deleted.as_ref()
+                && let Err(error) = crate::pending_fs::finalize_delete_files_payload(
                     &conn,
                     &CONFIG.upload_dir,
                     deleted.pending_fs_op_id.as_deref(),
                     &deleted.paths,
-                ) {
-                    tracing::error!(target: LOG_TARGET,
-                        post_id,
-                        error = %error,
-                        "self-delete post cleanup did not fully complete"
-                    );
-                }
+                )
+            {
+                tracing::error!(target: LOG_TARGET,
+                    post_id,
+                    error = %error,
+                    "self-delete post cleanup did not fully complete"
+                );
             }
 
             Ok((redirect_thread_id, result))

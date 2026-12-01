@@ -7,7 +7,7 @@ use std::io;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::Dispatch;
-use tracing_subscriber::{fmt::MakeWriter, layer::SubscriberExt as _, EnvFilter};
+use tracing_subscriber::{EnvFilter, fmt::MakeWriter, layer::SubscriberExt as _};
 
 macro_rules! ensure {
     ($condition:expr_2021, $message:literal) => {

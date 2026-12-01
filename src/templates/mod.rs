@@ -1,13 +1,13 @@
 //! Shared HTML rendering helpers and page fragments.
 
 use crate::config::CONFIG;
-use crate::models::{Board, Pagination, Theme, SEARCH_QUERY_MAX_CHARS};
+use crate::models::{Board, Pagination, SEARCH_QUERY_MAX_CHARS, Theme};
 use crate::utils::sanitize::escape_html;
 use parking_lot::RwLock;
 use std::fmt::Write as _;
-use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::sync::LazyLock;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::UNIX_EPOCH;
 
 /// Administrative page templates.
@@ -636,10 +636,10 @@ pub fn fmt_ts_short(ts: i64) -> String {
 pub fn embed_thumb_from_body(body: &str) -> Option<String> {
     for token in body.split_whitespace() {
         let clean = token.trim_end_matches(['.', ',', ')', ';', '\'']);
-        if let Some((embed_type, id)) = crate::utils::sanitize::extract_video_embed(clean) {
-            if embed_type == "youtube" {
-                return Some(format!("https://img.youtube.com/vi/{id}/mqdefault.jpg"));
-            }
+        if let Some((embed_type, id)) = crate::utils::sanitize::extract_video_embed(clean)
+            && embed_type == "youtube"
+        {
+            return Some(format!("https://img.youtube.com/vi/{id}/mqdefault.jpg"));
         }
     }
     None

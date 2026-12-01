@@ -1,7 +1,7 @@
 //! Strict uploads must never publish retained source metadata or failed output.
 
-use super::{sanitize, ImageBudget};
-use anyhow::{ensure, Context as _, Result};
+use super::{ImageBudget, sanitize};
+use anyhow::{Context as _, Result, ensure};
 use image::{AnimationDecoder as _, ImageDecoder as _};
 use std::io::Cursor;
 

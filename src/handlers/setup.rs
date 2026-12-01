@@ -8,7 +8,7 @@ use crate::{
 };
 use axum::{
     extract::{Form, Query, State},
-    http::{header, HeaderMap, StatusCode},
+    http::{HeaderMap, StatusCode, header},
     response::{Html, IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::{Cookie, CookieJar, SameSite};
@@ -272,11 +272,7 @@ fn checkbox(value: Option<&str>) -> bool {
 }
 
 fn checked(value: Option<&str>) -> &'static str {
-    if checkbox(value) {
-        " checked"
-    } else {
-        ""
-    }
+    if checkbox(value) { " checked" } else { "" }
 }
 
 /// Isolated cookie and signing scopes for the administrator and board passwords.

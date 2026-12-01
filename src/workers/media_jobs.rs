@@ -1,7 +1,7 @@
 //! Video/audio execution and atomic installation of deterministic media outputs.
 
 use super::{
-    ffmpeg_command, transcoded_webm_name, wait_for_ffmpeg_output, AsyncWaitOutcome, JobExecution,
+    AsyncWaitOutcome, JobExecution, ffmpeg_command, transcoded_webm_name, wait_for_ffmpeg_output,
 };
 use crate::config::CONFIG;
 use crate::db::DbPool;
@@ -73,14 +73,14 @@ pub(super) async fn transcode_video(
     run_video_transcode(command, post_id, timeout_secs, cancel).await?;
 
     // File persistence and database updates are blocking.
-    let finalise_result = crate::middleware::data_access::spawn_blocking(move || {
+
+    crate::middleware::data_access::spawn_blocking(move || {
         transcode_video_finalise(
             job_id, post_id, &file_path, &src_path, &webm_abs, &webm_rel, tmp, &pool,
         )
     })
     .await
-    .map_err(|e| anyhow::anyhow!("spawn_blocking panicked in finalise: {e}"))?;
-    finalise_result
+    .map_err(|e| anyhow::anyhow!("spawn_blocking panicked in finalise: {e}"))?
 }
 
 /// Run the bounded video process; only a successful exit permits finalisation.
@@ -316,7 +316,7 @@ fn transcode_video_finalise(
         }
         Err(error) => {
             return Err(error)
-                .context("VideoTranscode: output validation failed; original retained")
+                .context("VideoTranscode: output validation failed; original retained");
         }
     }
 
@@ -388,14 +388,12 @@ fn persist_transcoded_webm(
     let webm_bytes = match persist_result {
         Ok(webm_bytes) => webm_bytes,
         Err(error) => {
-            if installed_new {
-                if let Err(cleanup_error) = std::fs::remove_file(webm_abs) {
-                    warn!(target: super::WORKER_LOG_TARGET,
-                        output = %webm_abs.display(),
-                        error = %cleanup_error,
-                        "VideoTranscode: failed to remove unattached WebM output"
-                    );
-                }
+            if installed_new && let Err(cleanup_error) = std::fs::remove_file(webm_abs) {
+                warn!(target: super::WORKER_LOG_TARGET,
+                    output = %webm_abs.display(),
+                    error = %cleanup_error,
+                    "VideoTranscode: failed to remove unattached WebM output"
+                );
             }
             return Err(error);
         }
@@ -529,7 +527,8 @@ pub(super) async fn generate_waveform(
     if cancel.is_cancelled() {
         anyhow::bail!("audio waveform cancelled before persistence");
     }
-    let finalised = crate::middleware::data_access::spawn_blocking(move || {
+
+    crate::middleware::data_access::spawn_blocking(move || {
         waveform_finalise(
             job_id,
             post_id,
@@ -543,8 +542,7 @@ pub(super) async fn generate_waveform(
         )
     })
     .await
-    .map_err(|error| anyhow::anyhow!("waveform persistence failed: {error}"))?;
-    finalised
+    .map_err(|error| anyhow::anyhow!("waveform persistence failed: {error}"))?
 }
 
 /// Render common codecs internally; only unavailable codecs may invoke `FFmpeg`.
@@ -725,14 +723,12 @@ fn waveform_finalise(
         }
     })();
     if let Err(error) = result {
-        if installed_new {
-            if let Err(cleanup_error) = std::fs::remove_file(png_abs) {
-                warn!(target: super::WORKER_LOG_TARGET,
-                    output = %png_abs.display(),
-                    error = %cleanup_error,
-                    "AudioWaveform: failed to remove unattached waveform output"
-                );
-            }
+        if installed_new && let Err(cleanup_error) = std::fs::remove_file(png_abs) {
+            warn!(target: super::WORKER_LOG_TARGET,
+                output = %png_abs.display(),
+                error = %cleanup_error,
+                "AudioWaveform: failed to remove unattached waveform output"
+            );
         }
         return Err(error);
     }

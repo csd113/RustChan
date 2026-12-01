@@ -1,6 +1,6 @@
 //! Authenticated account management; secrets are never returned or logged.
 
-use super::{require_admin_post_origin_and_csrf, require_admin_session_sid, SESSION_COOKIE};
+use super::{SESSION_COOKIE, require_admin_post_origin_and_csrf, require_admin_session_sid};
 use crate::{
     db,
     error::{AppError, Result},

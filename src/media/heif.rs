@@ -1,6 +1,6 @@
 //! Pure-Rust HEIC still-picture decoding; no inter-frame video processing.
 
-use anyhow::{ensure, Context as _, Result};
+use anyhow::{Context as _, Result, ensure};
 use heic_rs::context::Context;
 use std::io::Read as _;
 use std::path::Path;

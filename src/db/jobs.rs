@@ -1,11 +1,11 @@
 //! Durable background-job scheduling, recovery, diagnostics, and completion persistence.
 
 use super::posts::{
-    record_file_hash, StaleMediaTargetError, MEDIA_ORIGINAL_PRUNED, MEDIA_ORIGINAL_PRUNE_PENDING,
-    MEDIA_PROCESSING_FAILED, MEDIA_PROCESSING_PENDING,
+    MEDIA_ORIGINAL_PRUNE_PENDING, MEDIA_ORIGINAL_PRUNED, MEDIA_PROCESSING_FAILED,
+    MEDIA_PROCESSING_PENDING, StaleMediaTargetError, record_file_hash,
 };
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 
 /// Shared retry budget for job claiming and terminal-failure transitions.
 const MAX_JOB_ATTEMPTS: i64 = 3;

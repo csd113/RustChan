@@ -17,7 +17,7 @@ use crate::{
     error::{AppError, Result},
     middleware::AppState,
     templates,
-    utils::crypto::{new_csrf_token, new_session_id, verify_password, ActionPageCsrf},
+    utils::crypto::{ActionPageCsrf, new_csrf_token, new_session_id, verify_password},
 };
 use axum::{
     extract::{Form, State},

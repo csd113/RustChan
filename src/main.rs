@@ -58,7 +58,7 @@ pub mod utils;
 /// Background media and maintenance job processing.
 pub mod workers;
 
-use config::{generate_settings_file_if_missing, CONFIG};
+use config::{CONFIG, generate_settings_file_if_missing};
 
 /// Relaunches only when the operator opts in with `CHAN_LAUNCH_TERMINAL=1`.
 /// Redirected service/CLI launches otherwise keep their original streams.

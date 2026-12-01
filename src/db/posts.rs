@@ -1,18 +1,18 @@
 use crate::models::Post;
 use anyhow::{Context as _, Result};
-use rusqlite::{params, OptionalExtension as _};
+use rusqlite::{OptionalExtension as _, params};
 use std::collections::HashMap;
 use std::fmt;
 
 pub(crate) use super::jobs::persist_thread_prune_intent_in_tx;
 pub use super::jobs::{
-    acknowledge_failed_background_jobs, background_job_summary, claim_next_job, complete_job,
-    complete_media_job_without_output_in_tx, complete_stale_media_job_in_tx, enqueue_job, fail_job,
-    fail_media_job_in_tx, finish_video_media_job_in_tx, finish_waveform_media_job_in_tx,
-    pending_job_count, persist_media_job, persist_thread_prune_intent, recent_background_jobs,
-    recover_interrupted_background_jobs, reject_media_job_at_capacity, BackgroundJobSummary,
-    InterruptedJobRecovery, JobFailureState, MediaJobFinish, MediaJobSchedule, RecentBackgroundJob,
-    ThreadPruneSchedule,
+    BackgroundJobSummary, InterruptedJobRecovery, JobFailureState, MediaJobFinish,
+    MediaJobSchedule, RecentBackgroundJob, ThreadPruneSchedule, acknowledge_failed_background_jobs,
+    background_job_summary, claim_next_job, complete_job, complete_media_job_without_output_in_tx,
+    complete_stale_media_job_in_tx, enqueue_job, fail_job, fail_media_job_in_tx,
+    finish_video_media_job_in_tx, finish_waveform_media_job_in_tx, pending_job_count,
+    persist_media_job, persist_thread_prune_intent, recent_background_jobs,
+    recover_interrupted_background_jobs, reject_media_job_at_capacity,
 };
 
 /// Shared projection used to decode a complete post.
@@ -21,8 +21,7 @@ const POST_SELECT_COLUMNS: &str = "id, thread_id, board_id, name, tripcode, subj
     deletion_token, is_op, media_type, audio_file_path, audio_file_name, audio_file_size, \
     audio_mime_type, edited_at, media_processing_state, media_processing_error";
 /// Shared projection used to decode a complete post selected with alias `p`.
-const POST_SELECT_COLUMNS_WITH_P_ALIAS: &str =
-    "p.id, p.thread_id, p.board_id, p.name, p.tripcode, p.subject, p.body, p.body_html, \
+const POST_SELECT_COLUMNS_WITH_P_ALIAS: &str = "p.id, p.thread_id, p.board_id, p.name, p.tripcode, p.subject, p.body, p.body_html, \
     p.ip_hash, p.file_path, p.file_name, p.file_size, p.thumb_path, p.mime_type, p.created_at, \
     p.deletion_token, p.is_op, p.media_type, p.audio_file_path, p.audio_file_name, \
     p.audio_file_size, p.audio_mime_type, p.edited_at, p.media_processing_state, \

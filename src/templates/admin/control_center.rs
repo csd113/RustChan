@@ -1,6 +1,6 @@
 //! Task-oriented administrator Control Center rendering.
 
-use super::{escape_html, AdminDashboardState, AdminPanelDashboardView, AdminPanelViewModel};
+use super::{AdminDashboardState, AdminPanelDashboardView, AdminPanelViewModel, escape_html};
 use std::cmp::Reverse;
 
 /// One operational signal displayed by the Control Center.

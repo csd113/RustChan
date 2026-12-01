@@ -1,14 +1,14 @@
 //! Searchable content list and selected board context.
+use super::ChanStats;
 use super::state::ConsoleState;
 use super::widgets::{
-    format_number_signed, panel, render_centered_state, ACCENT, DANGER, MUTED, SELECTION_BG,
+    ACCENT, DANGER, MUTED, SELECTION_BG, format_number_signed, panel, render_centered_state,
 };
-use super::ChanStats;
+use ratatui::Frame;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Cell, Paragraph, Row, StatefulWidget, Table, TableState, Widget, Wrap};
-use ratatui::Frame;
 
 /// Render the board table, detail panel, and empty state.
 pub(super) fn render_boards(

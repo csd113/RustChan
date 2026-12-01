@@ -1,12 +1,11 @@
 use super::access::{board_access_cookie_from_jar, load_board_access_context};
 use super::{
+    ADMIN_SESSION_COOKIE, AppError, AppState, CONFIG, Cookie, CookieJar, Duration, Form, HeaderMap,
+    HeaderValue, NSFW_CONSENT_COOKIE, Path, Query, Redirect, Response, Result, SameSite,
+    SecureCookieContext, State, StatusCode, USER_ACTIVITY_BADGES_COOKIE, USER_HIDE_NSFW_COOKIE,
+    USER_PREFERRED_VIEW_COOKIE, USER_THEME_COOKIE, USER_VIDEO_AUDIO_COOKIE, VISITOR_ID_COOKIE,
     check_csrf_jar, db, header, new_csrf_token, safe_return_to, sha256_hex,
     should_set_public_secure_cookie, templates, user_preferences_from_jar, viewer_preference_key,
-    AppError, AppState, Cookie, CookieJar, Duration, Form, HeaderMap, HeaderValue, Path, Query,
-    Redirect, Response, Result, SameSite, SecureCookieContext, State, StatusCode,
-    ADMIN_SESSION_COOKIE, CONFIG, NSFW_CONSENT_COOKIE, USER_ACTIVITY_BADGES_COOKIE,
-    USER_HIDE_NSFW_COOKIE, USER_PREFERRED_VIEW_COOKIE, USER_THEME_COOKIE, USER_VIDEO_AUDIO_COOKIE,
-    VISITOR_ID_COOKIE,
 };
 use axum::http::Uri;
 use axum::response::IntoResponse as _;

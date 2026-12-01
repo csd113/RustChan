@@ -1,6 +1,6 @@
 //! Media-pipeline and database-maintenance sections of the admin panel.
 
-use super::{base_layout, escape_html, format_file_size, AdminPanelViewModel};
+use super::{AdminPanelViewModel, base_layout, escape_html, format_file_size};
 use crate::db::DbHealthReport;
 
 /// Pre-rendered values interpolated into the maintenance section.

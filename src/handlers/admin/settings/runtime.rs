@@ -1,8 +1,8 @@
 //! Authenticated saves for restart-required runtime configuration groups.
 
 use super::{
+    AppError, AppState, CookieJar, Form, HeaderMap, Response, Result, SESSION_COOKIE, State,
     admin_panel_redirect_anchor, require_admin_post_origin_and_csrf, require_admin_session_sid,
-    AppError, AppState, CookieJar, Form, HeaderMap, Response, Result, State, SESSION_COOKIE,
 };
 use crate::config::admin::runtime::RuntimeSection;
 use axum::{extract::Path, response::IntoResponse as _};
