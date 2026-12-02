@@ -16,7 +16,7 @@ msrv = "1.100.0"
 
 [workspace]
 resolver = "2"
-exclude = ["vendor/symphonia-codec-aac", "vendor/tor-dirmgr", "vendor/rustls-acme"]
+exclude = ["vendor/symphonia-codec-aac", "vendor/rustls-acme"]
 
 [workspace.package]
 rust-version = "1.100.0"
@@ -55,9 +55,9 @@ tokio-util = "0.7.20"
 captcha    = { version = "1.0.0", default-features = false }
 
 # Keep Rusqlite and its pool on the same bundled SQLite linkage as Arti.
-rusqlite    = { version = "0.41.1", features = ["bundled", "backup", "hooks", "blob"] }
+rusqlite    = { version = "0.42.0", features = ["bundled", "backup", "hooks", "blob"] }
 r2d2        = "0.8.10"
-r2d2_sqlite = "0.36.0"
+r2d2_sqlite = "0.37.0"
 time        = "0.3.55"
 
 serde      = { version = "1.0.229", features = ["derive"] }
@@ -66,7 +66,7 @@ serde_json = "1.0.154"
 toml  = "1.2.3"
 
 argon2  = "0.6.0"
-sha2    = "0.11.2"
+sha2    = "0.11.3"
 # Semantic versions also protect database compatibility; compression is used by PDF processing.
 semver = "1.0.28"
 flate2 = "1.1.11"
@@ -130,16 +130,16 @@ tempfile  = "3.27.0"
 # Verification:
 #   cargo tree --edges features | grep -iE "openssl|native.tls"   # expect nothing
 #   cargo tree -i openssl-sys                                       # expect error: not found
-# Arti 0.48.0 (Arti 2.8.0) requires Rust 1.92. Congestion control is unconditional;
+# Arti 0.49.0 (Arti 2.9.0) requires Rust 1.92. Congestion control is unconditional;
 # the former flowctl-cc feature has been removed upstream.
-arti-client = { version = "0.48.0", default-features = false, features = ["tokio", "rustls", "onion-service-service"] }
+arti-client = { version = "0.49.0", default-features = false, features = ["tokio", "rustls", "onion-service-service"] }
 
 # tor-hsservice / tor-cell: also part of the arti workspace.  Their `full`
 # default feature bundle can activate the native-tls TLS backend through
 # tor-rtcompat.  Disable defaults; add back only what the build requires.
 # If compilation fails with "feature X not found", re-add that feature here.
-tor-hsservice = { version = "0.48.0", default-features = false }
-tor-cell      = { version = "0.48.0", default-features = false }
+tor-hsservice = { version = "0.49.0", default-features = false }
+tor-cell      = { version = "0.49.0", default-features = false }
 
 futures       = "0.3.34"
 sha3          = "0.12.0"
@@ -314,9 +314,6 @@ host_endian_bytes = "deny"
 [patch.crates-io]
 symphonia-codec-aac = { path = "vendor/symphonia-codec-aac" }
 
-# Backport Arti's Rusqlite 0.41 compatibility until it ships on crates.io.
-# This permits the bundled SQLite update for RUSTSEC-2026-0459.
-tor-dirmgr = { path = "vendor/tor-dirmgr" }
 
 # Keep ACME available without the unmaintained Chrono dependency.
 rustls-acme = { path = "vendor/rustls-acme" }
