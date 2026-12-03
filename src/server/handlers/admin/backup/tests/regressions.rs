@@ -2,7 +2,7 @@
 
 use chan::models;
 
-#[path = "../../../../middleware/data_access.rs"]
+#[path = "../../../../../middleware/data_access.rs"]
 pub(crate) mod data_access;
 #[expect(
     clippy::redundant_pub_crate,

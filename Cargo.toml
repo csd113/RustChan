@@ -43,7 +43,7 @@ bench = false
 
 [[test]]
 name = "backup_regressions"
-path = "src/handlers/admin/backup/tests/regressions.rs"
+path = "src/server/handlers/admin/backup/tests/regressions.rs"
 
 [dependencies]
 axum       = { version = "0.8.9",  features = ["multipart"] }

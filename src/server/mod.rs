@@ -2,8 +2,7 @@
 
 /// Browser-facing and administration HTTP handlers.
 // Route entry points are scoped to the server; crate::handlers preserves the
-// established import paths while the source files remain in their existing directory.
-#[path = "../handlers/mod.rs"]
+// established import paths.
 pub mod handlers;
 
 /// Command-line argument parsing and administration commands.
