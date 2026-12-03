@@ -268,7 +268,7 @@ fn one(atoms: &[Atom], kind: [u8; 4]) -> Result<Atom> {
 /// Recover a declared AV1/VP8/VP9 sample-entry codec for one validated MP4 track.
 /// Symphonia 0.6 recognizes these entries but leaves their codec ID unset.
 /// Walk structural boxes by track ID; never scan media payloads for codec tags.
-pub(in crate::media) fn declared_video_codec(
+pub(super) fn declared_video_codec(
     path: &Path,
     track_id: u32,
     check: impl FnMut() -> Result<()>,

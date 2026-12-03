@@ -15,6 +15,8 @@ pub(crate) mod heif;
 pub(crate) mod image_budget;
 /// Bounded image decoding and metadata-free WebP encoding.
 pub(crate) mod images;
+/// MP4 container timing and codec declarations shared by audio and video.
+mod mp4;
 /// Bounded first-page PDF rendering.
 pub(crate) mod pdf;
 /// In-process container and stream metadata inspection.

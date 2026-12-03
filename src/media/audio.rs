@@ -1,10 +1,9 @@
 //! Incremental PCM decoding and deterministic, bounded-memory waveform images.
 
+use super::mp4;
 use anyhow::{Context as _, Result, ensure};
 use image::{Rgba, RgbaImage};
-#[path = "audio_mp4.rs"]
-pub(super) mod mp4;
-#[path = "audio_opus.rs"]
+
 mod opus;
 use std::path::Path;
 use std::time::{Duration, Instant};
