@@ -352,3 +352,15 @@ fn process_rss_kb() -> u64 {
 const fn process_rss_kb() -> u64 {
     0
 }
+
+/// Sum an observed database footprint only when all components are known.
+pub(super) fn database_footprint(stats: &ChanStats) -> i64 {
+    if stats.db_files.iter().any(|bytes| *bytes < 0) {
+        -1
+    } else {
+        stats
+            .db_files
+            .iter()
+            .fold(0_i64, |sum, bytes| sum.saturating_add(*bytes))
+    }
+}

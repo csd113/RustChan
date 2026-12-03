@@ -1088,12 +1088,14 @@ async fn worker_loop(
                     let result = handle_job(
                         job_id,
                         job,
-                        ffmpeg_available,
-                        ffmpeg_vp9_available,
-                        queue.pool.clone(),
-                        Arc::clone(&queue.in_progress),
-                        Arc::clone(&queue.active_video_jobs),
-                        queue.cancel.clone(),
+                        JobDispatch {
+                            ffmpeg_available,
+                            ffmpeg_vp9_available,
+                            pool: queue.pool.clone(),
+                            in_progress: Arc::clone(&queue.in_progress),
+                            active_video_jobs: Arc::clone(&queue.active_video_jobs),
+                            cancel: queue.cancel.clone(),
+                        },
                     )
                     .await;
                     let completion = match result {
@@ -1190,23 +1192,30 @@ fn backoff_duration(consecutive_errors: u32) -> Duration {
     Duration::from_millis(base.saturating_add(jitter))
 }
 
-// Job dispatch
-#[expect(
-    clippy::cognitive_complexity,
-    clippy::too_many_arguments,
-    reason = "the dispatcher mirrors the closed set of background job variants"
-)]
-/// Dispatches a decoded job to the corresponding worker operation.
-async fn handle_job(
-    job_id: i64,
-    job: Job,
+/// Owned per-job resources, matching the queue clones dispatched by the worker.
+struct JobDispatch {
     ffmpeg_available: bool,
     ffmpeg_vp9_available: bool,
     pool: DbPool,
     in_progress: Arc<DashMap<String, bool>>,
     active_video_jobs: Arc<AtomicU64>,
     cancel: CancellationToken,
-) -> Result<JobExecution> {
+}
+
+#[expect(
+    clippy::cognitive_complexity,
+    reason = "the dispatcher mirrors the closed set of background job variants"
+)]
+/// Dispatches a decoded job to the corresponding worker operation.
+async fn handle_job(job_id: i64, job: Job, dispatch: JobDispatch) -> Result<JobExecution> {
+    let JobDispatch {
+        ffmpeg_available,
+        ffmpeg_vp9_available,
+        pool,
+        in_progress,
+        active_video_jobs,
+        cancel,
+    } = dispatch;
     debug!("Dispatching {} job", job.type_str());
 
     match job {

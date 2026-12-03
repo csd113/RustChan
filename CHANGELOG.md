@@ -17,6 +17,12 @@ working branch and are not part of the latest published download.
 - Updated the SQLite bindings and connection pool, along with the SHA-2 and
   Curve25519 libraries. Moved the code to Rust 2024 without changing the minimum
   supported Rust version.
+- Board backups now preserve secondary audio, post edit times, and per-board
+  upload limits. This also applies when restoring a board from a full backup.
+  Older backups still work when those fields are missing.
+- Full restores refresh the site's public details as soon as the restore
+  finishes, even if the administrator needs to sign in again. Saved backup
+  listings and restores now use the same checks for archive metadata.
 
 ### Before you upgrade
 

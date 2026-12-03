@@ -81,7 +81,7 @@ jobs:
           cache-on-failure: true
 
       - name: Check strict upgrade verifier contract
-        run: python3 src/db/tests/binary_upgrade_contract.py
+        run: python3 tools/upgrade/binary_upgrade_contract.py
 
       - name: Build candidate for pre-release validation
         if: ${{ !inputs.release_artifacts }}
@@ -192,7 +192,7 @@ jobs:
           executable=rustchan-cli
           if [[ "$TARGET" == *windows* ]]; then executable=rustchan-cli.exe; fi
           if [[ "$TARGET" == *linux* ]]; then context=(--managed-linux-baseline); fi
-          python3 src/db/tests/binary_upgrade.py \
+          python3 tools/upgrade/binary_upgrade.py \
             --old-bin "$RUNNER_TEMP/old171/$executable" \
             --new-bin "$RUNNER_TEMP/candidate/$executable" \
             --expected-version "$version" \

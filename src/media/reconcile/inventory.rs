@@ -81,14 +81,13 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_root(&mut self) {
-        let entries = match sorted_directory_entries(self.root) {
-            Ok(entries) => entries,
-            Err(error) => {
-                self.page
-                    .errors
-                    .push(format!("managed root enumeration failed: {error}"));
-                return;
-            }
+        let entries = sorted_directory_entries(self.root).inspect_err(|error| {
+            self.page
+                .errors
+                .push(format!("managed root enumeration failed: {error}"));
+        });
+        let Ok(entries) = entries else {
+            return;
         };
         for entry in entries {
             if self.page.has_more {
@@ -97,17 +96,14 @@ impl<'a> InventoryWalker<'a> {
             let path = entry.path();
             let name = entry.file_name();
             let name_utf8 = name.to_str();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        None,
-                        MediaCategory::Unknown,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    None,
+                    MediaCategory::Unknown,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             if metadata.file_type().is_symlink() {
                 self.push_path(
@@ -153,17 +149,14 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_board(&mut self, board_path: &Path, board: &str) {
-        let entries = match sorted_directory_entries(board_path) {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.push_path(
-                    board_path,
-                    Some(board.to_owned()),
-                    MediaCategory::Unknown,
-                    InventoryEntryKind::ScanError,
-                );
-                return;
-            }
+        let Ok(entries) = sorted_directory_entries(board_path) else {
+            self.push_path(
+                board_path,
+                Some(board.to_owned()),
+                MediaCategory::Unknown,
+                InventoryEntryKind::ScanError,
+            );
+            return;
         };
         for entry in entries {
             if self.page.has_more {
@@ -172,17 +165,14 @@ impl<'a> InventoryWalker<'a> {
             let path = entry.path();
             let name = entry.file_name();
             let name_utf8 = name.to_str();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        Some(board.to_owned()),
-                        MediaCategory::Unknown,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    Some(board.to_owned()),
+                    MediaCategory::Unknown,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             if metadata.file_type().is_symlink() {
                 self.push_path(
@@ -225,17 +215,14 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_thumbnails(&mut self, thumbnails: &Path, board: &str) {
-        let entries = match sorted_directory_entries(thumbnails) {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.push_path(
-                    thumbnails,
-                    Some(board.to_owned()),
-                    MediaCategory::Thumbnail,
-                    InventoryEntryKind::ScanError,
-                );
-                return;
-            }
+        let Ok(entries) = sorted_directory_entries(thumbnails) else {
+            self.push_path(
+                thumbnails,
+                Some(board.to_owned()),
+                MediaCategory::Thumbnail,
+                InventoryEntryKind::ScanError,
+            );
+            return;
         };
         for entry in entries {
             if self.page.has_more {
@@ -243,17 +230,14 @@ impl<'a> InventoryWalker<'a> {
             }
             let path = entry.path();
             let name = entry.file_name();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        Some(board.to_owned()),
-                        MediaCategory::Thumbnail,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    Some(board.to_owned()),
+                    MediaCategory::Thumbnail,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             let kind = if metadata.file_type().is_symlink() {
                 InventoryEntryKind::Symlink
@@ -276,34 +260,28 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_pending_root(&mut self, pending_root: &Path) {
-        let stages = match sorted_directory_entries(pending_root) {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.push_path(
-                    pending_root,
-                    None,
-                    MediaCategory::UploadStage,
-                    InventoryEntryKind::ScanError,
-                );
-                return;
-            }
+        let Ok(stages) = sorted_directory_entries(pending_root) else {
+            self.push_path(
+                pending_root,
+                None,
+                MediaCategory::UploadStage,
+                InventoryEntryKind::ScanError,
+            );
+            return;
         };
         for stage in stages {
             if self.page.has_more {
                 break;
             }
             let path = stage.path();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        None,
-                        MediaCategory::UploadStage,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    None,
+                    MediaCategory::UploadStage,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             if metadata.file_type().is_symlink() {
                 self.push_path(
@@ -333,17 +311,14 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_pending_stage(&mut self, stage: &Path) {
-        let board_entries = match sorted_directory_entries(stage) {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.push_path(
-                    stage,
-                    None,
-                    MediaCategory::UploadStage,
-                    InventoryEntryKind::ScanError,
-                );
-                return;
-            }
+        let Ok(board_entries) = sorted_directory_entries(stage) else {
+            self.push_path(
+                stage,
+                None,
+                MediaCategory::UploadStage,
+                InventoryEntryKind::ScanError,
+            );
+            return;
         };
         for board_entry in board_entries {
             if self.page.has_more {
@@ -352,17 +327,14 @@ impl<'a> InventoryWalker<'a> {
             let path = board_entry.path();
             let board = board_entry.file_name();
             let board_utf8 = board.to_str();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        board_utf8.map(str::to_owned),
-                        MediaCategory::UploadStage,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    board_utf8.map(str::to_owned),
+                    MediaCategory::UploadStage,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             if metadata.file_type().is_symlink() {
                 self.push_path(
@@ -394,17 +366,14 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_pending_board(&mut self, board_path: &Path, board: &str) {
-        let entries = match sorted_directory_entries(board_path) {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.push_path(
-                    board_path,
-                    Some(board.to_owned()),
-                    MediaCategory::UploadStage,
-                    InventoryEntryKind::ScanError,
-                );
-                return;
-            }
+        let Ok(entries) = sorted_directory_entries(board_path) else {
+            self.push_path(
+                board_path,
+                Some(board.to_owned()),
+                MediaCategory::UploadStage,
+                InventoryEntryKind::ScanError,
+            );
+            return;
         };
         for entry in entries {
             if self.page.has_more {
@@ -412,17 +381,14 @@ impl<'a> InventoryWalker<'a> {
             }
             let path = entry.path();
             let name = entry.file_name();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        Some(board.to_owned()),
-                        MediaCategory::UploadStage,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    Some(board.to_owned()),
+                    MediaCategory::UploadStage,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             if metadata.is_dir()
                 && !metadata.file_type().is_symlink()
@@ -453,17 +419,14 @@ impl<'a> InventoryWalker<'a> {
     }
 
     fn walk_pending_thumbnails(&mut self, thumbnails: &Path, board: &str) {
-        let entries = match sorted_directory_entries(thumbnails) {
-            Ok(entries) => entries,
-            Err(_) => {
-                self.push_path(
-                    thumbnails,
-                    Some(board.to_owned()),
-                    MediaCategory::UploadStage,
-                    InventoryEntryKind::ScanError,
-                );
-                return;
-            }
+        let Ok(entries) = sorted_directory_entries(thumbnails) else {
+            self.push_path(
+                thumbnails,
+                Some(board.to_owned()),
+                MediaCategory::UploadStage,
+                InventoryEntryKind::ScanError,
+            );
+            return;
         };
         for entry in entries {
             if self.page.has_more {
@@ -471,17 +434,14 @@ impl<'a> InventoryWalker<'a> {
             }
             let path = entry.path();
             let name = entry.file_name();
-            let metadata = match std::fs::symlink_metadata(&path) {
-                Ok(metadata) => metadata,
-                Err(_) => {
-                    self.push_path(
-                        &path,
-                        Some(board.to_owned()),
-                        MediaCategory::UploadStage,
-                        InventoryEntryKind::ScanError,
-                    );
-                    continue;
-                }
+            let Ok(metadata) = std::fs::symlink_metadata(&path) else {
+                self.push_path(
+                    &path,
+                    Some(board.to_owned()),
+                    MediaCategory::UploadStage,
+                    InventoryEntryKind::ScanError,
+                );
+                continue;
             };
             let kind = if metadata.file_type().is_symlink() {
                 InventoryEntryKind::Symlink

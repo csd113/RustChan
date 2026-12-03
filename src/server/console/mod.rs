@@ -9,8 +9,11 @@ pub use stats::ChanStats;
 pub mod browse;
 /// Content list presentation.
 mod content;
-/// Ratatui rendering and log-tail loading.
-pub mod dashboard;
+/// Compatibility paths for console rendering and log snapshots.
+pub mod dashboard {
+    pub use super::logs::{LogSnapshot, load_log_snapshot};
+    pub use super::render::render;
+}
 /// Modal dialog presentation.
 mod dialogs;
 /// Validated forms and text editing.
@@ -25,6 +28,8 @@ pub mod input;
 mod logs;
 /// Task, diagnostic and configuration presentation.
 mod operator_views;
+/// Ratatui rendering for console screens.
+pub mod render;
 /// Typed navigation, form, dialog, and feedback state.
 pub mod state;
 /// Read-only task and runtime snapshots.
@@ -195,9 +200,9 @@ pub fn start(
     let redraw_for_render = Arc::clone(&redraw);
     let render_task = tokio::spawn(async move {
         let mut spinner_tick = 0u8;
-        let mut logs = dashboard::LogSnapshot::default();
+        let mut logs = logs::LogSnapshot::default();
         let mut last_log_refresh = None;
-        let mut pending_logs: Option<tokio::task::JoinHandle<dashboard::LogSnapshot>> = None;
+        let mut pending_logs: Option<tokio::task::JoinHandle<logs::LogSnapshot>> = None;
         let mut animated = false;
         loop {
             let frame_delay = if animated {
@@ -241,7 +246,7 @@ pub fn start(
                     return;
                 }
                 terminal.draw(|frame| {
-                    dashboard::render(frame, &mut app, &snapshot, &logs);
+                    render::render(frame, &mut app, &snapshot, &logs);
                     capabilities::ascii_frame(frame.buffer_mut());
                 })
             };
@@ -284,7 +289,7 @@ pub(super) fn print_plain(stats: &ChanStats) {
             "STARTING"
         },
         widgets::fmt_bytes(stats.db_bytes),
-        widgets::fmt_bytes(dashboard::database_footprint(stats)),
+        widgets::fmt_bytes(stats::database_footprint(stats)),
         stats.operator.media_failed,
         stats.tor.phase.label(),
         stats
@@ -308,8 +313,8 @@ async fn refresh_logs(
     active_screen: state::Screen,
     follow_logs: bool,
     app_writer: &SharedConsoleState,
-    logs: &mut dashboard::LogSnapshot,
-    pending_logs: &mut Option<tokio::task::JoinHandle<dashboard::LogSnapshot>>,
+    logs: &mut logs::LogSnapshot,
+    pending_logs: &mut Option<tokio::task::JoinHandle<logs::LogSnapshot>>,
     last_log_refresh: &mut Option<Instant>,
 ) {
     if pending_logs
@@ -318,9 +323,9 @@ async fn refresh_logs(
     {
         let completed = pending_logs.take();
         if let Some(task) = completed {
-            let mut next = task.await.unwrap_or_else(|_| dashboard::LogSnapshot {
+            let mut next = task.await.unwrap_or_else(|_| logs::LogSnapshot {
                 error: Some("Log reader failed; retry with F".to_owned()),
-                ..dashboard::LogSnapshot::default()
+                ..logs::LogSnapshot::default()
             });
             if app_writer.read().await.logs.follow || logs.sampled_at.is_none() {
                 if next.error.is_some() && logs.sampled_at.is_some() {
@@ -337,7 +342,7 @@ async fn refresh_logs(
         && (follow_logs || last_log_refresh.is_none())
         && last_log_refresh.is_none_or(|last: Instant| last.elapsed() >= Duration::from_secs(1))
     {
-        *pending_logs = Some(tokio::task::spawn_blocking(dashboard::load_log_snapshot));
+        *pending_logs = Some(tokio::task::spawn_blocking(logs::load_log_snapshot));
         *last_log_refresh = Some(Instant::now());
     }
 }

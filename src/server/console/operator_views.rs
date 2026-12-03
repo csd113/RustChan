@@ -536,7 +536,7 @@ fn append_collection_lines(lines: &mut Vec<String>, stats: &ChanStats) {
         format!(
             "DB logical: {} · disk footprint: {}",
             fmt_bytes(stats.db_bytes),
-            fmt_bytes(super::dashboard::database_footprint(stats))
+            fmt_bytes(super::stats::database_footprint(stats))
         ),
         format!(
             "DB main/WAL/SHM: {} / {} / {}",

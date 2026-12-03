@@ -1,7 +1,7 @@
 //! Small synthetic regressions for confirmed console presentation failures.
 use super::{
-    dashboard,
     input::KeyEvent,
+    logs, render,
     state::{ConsoleState, Screen},
     stats::ChanStats,
     telemetry::OperatorSnapshot,
@@ -36,7 +36,7 @@ fn media_failure_row_is_reachable_at_standard_sizes() -> anyhow::Result<()> {
                 ..ConsoleState::default()
             };
             let _frame = terminal.draw(|frame| {
-                dashboard::render(frame, &mut app, &stats, &dashboard::LogSnapshot::default());
+                render::render(frame, &mut app, &stats, &logs::LogSnapshot::default());
             })?;
             let text: String = terminal
                 .backend()

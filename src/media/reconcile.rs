@@ -11,12 +11,6 @@
         reason = "the public audit contract is fully documented; private snapshot and walker fields mirror that contract and remain module-local"
     )
 )]
-#![expect(
-    clippy::manual_let_else,
-    clippy::single_match_else,
-    reason = "explicit result matches keep entry-local quarantine side effects adjacent to the failing filesystem operation"
-)]
-
 mod inventory;
 mod report;
 
@@ -1019,19 +1013,16 @@ fn collect_jobs(
         .collect::<BTreeSet<_>>();
     for (job_id, job_type, payload, status) in rows {
         let owner = format!("job:{job_id}");
-        let parsed = match parse_job(&job_type, &payload) {
-            Ok(parsed) => parsed,
-            Err(_) => {
-                model.global_ambiguity = true;
-                model.findings.push(AuditFinding {
-                    classification: AuditClassification::MalformedJob,
-                    category: MediaCategory::Unknown,
-                    board: None,
-                    managed_id: redacted_identifier(&payload),
-                    owner: Some(owner),
-                });
-                continue;
-            }
+        let Ok(parsed) = parse_job(&job_type, &payload) else {
+            model.global_ambiguity = true;
+            model.findings.push(AuditFinding {
+                classification: AuditClassification::MalformedJob,
+                category: MediaCategory::Unknown,
+                board: None,
+                managed_id: redacted_identifier(&payload),
+                owner: Some(owner),
+            });
+            continue;
         };
         match parsed {
             ParsedJob::Media {
@@ -1770,20 +1761,18 @@ fn audit_inventory(
             continue;
         };
         let inspected = inspected_regular_file(upload_root, relative);
-        let Some((path, identity)) = (match inspected {
-            Ok(inspected) => inspected,
-            Err(_) => {
-                record_inventory_entry(
-                    model,
-                    report,
-                    &entry,
-                    AuditClassification::UnsafePath,
-                    0,
-                    example_limit,
-                );
-                continue;
-            }
-        }) else {
+        let Ok(inspected) = inspected else {
+            record_inventory_entry(
+                model,
+                report,
+                &entry,
+                AuditClassification::UnsafePath,
+                0,
+                example_limit,
+            );
+            continue;
+        };
+        let Some((path, identity)) = inspected else {
             record_inventory_entry(
                 model,
                 report,

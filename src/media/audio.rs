@@ -1,10 +1,9 @@
 //! Incremental PCM decoding and deterministic, bounded-memory waveform images.
 
+use super::mp4;
 use anyhow::{Context as _, Result, ensure};
 use image::{Rgba, RgbaImage};
-#[path = "audio_mp4.rs"]
-pub(super) mod mp4;
-#[path = "audio_opus.rs"]
+
 mod opus;
 use std::path::Path;
 use std::time::{Duration, Instant};
@@ -533,18 +532,18 @@ pub fn render_waveform(
 }
 
 /// Draw a symmetric gray amplitude envelope on a transparent canvas.
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::as_conversions,
-    reason = "clamped normalized amplitudes map to a bounded pixel radius"
-)]
 fn render_peaks(peaks: &[f32], width: u32, height: u32) -> Result<RgbaImage> {
     let mut image = RgbaImage::new(width, height);
     let middle = height / 2;
     let max_radius = middle.saturating_sub(1);
     let radius_scale = f32::from(u16::try_from(max_radius).context("waveform is too tall")?);
     for (column, peak) in peaks.iter().enumerate() {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::as_conversions,
+            reason = "clamped normalized amplitudes map to a bounded pixel radius"
+        )]
         let radius = (peak.clamp(0.0, 1.0) * radius_scale).round() as u32;
         let x = u32::try_from(column)?;
         for y in middle.saturating_sub(radius)
