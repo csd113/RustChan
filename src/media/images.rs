@@ -190,10 +190,6 @@ pub(super) fn write_pixels(
 /// Filter associated colors at 16-bit precision, retaining the existing Triangle
 /// filter and encoded color space. ICC conversion and linear-light filtering are
 /// separate policies; neither is silently introduced here.
-#[expect(
-    clippy::arithmetic_side_effects,
-    reason = "u16 color/alpha products plus rounding fit in u32; division guards zero alpha"
-)]
 pub(super) fn resize(pixels: DynamicImage, (width, height): (u32, u32)) -> Result<DynamicImage> {
     validate_dimensions(width, height)?;
     let (width, height) = fit_dimensions(pixels.width(), pixels.height(), width, height)?;
@@ -210,9 +206,12 @@ pub(super) fn resize(pixels: DynamicImage, (width, height): (u32, u32)) -> Resul
     for pixel in associated.pixels_mut() {
         let [red, green, blue, alpha] = pixel.0;
         let multiply = |color: u16| -> Result<u16> {
-            Ok(u16::try_from(
-                (u32::from(color) * u32::from(alpha) + 32767) / 65535,
-            )?)
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "multiplying two u16 values and adding the rounding bias fits in u32"
+            )]
+            let value = (u32::from(color) * u32::from(alpha) + 32767) / 65535;
+            Ok(u16::try_from(value)?)
         };
         pixel.0 = [multiply(red)?, multiply(green)?, multiply(blue)?, alpha];
     }
@@ -229,6 +228,10 @@ pub(super) fn resize(pixels: DynamicImage, (width, height): (u32, u32)) -> Resul
             if alpha == 0 {
                 return Ok(0);
             }
+            #[expect(
+                clippy::arithmetic_side_effects,
+                reason = "the u16 operands and rounding bias fit in u32, and alpha is nonzero"
+            )]
             let value = (u32::from(color) * 65535 + u32::from(alpha) / 2) / u32::from(alpha);
             Ok(u16::try_from(value.min(65535))?)
         };

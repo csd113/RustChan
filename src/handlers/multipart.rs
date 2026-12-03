@@ -36,11 +36,7 @@ const PUBLIC_MULTIPART_AGGREGATE_MAX_BYTES: usize = 512 * 1024 * 1024;
 pub(crate) const PUBLIC_MULTIPART_REQUEST_MAX_BYTES: usize =
     PUBLIC_MULTIPART_AGGREGATE_MAX_BYTES + 4 * 1024 * 1024;
 /// Maximum preamble or per-field header envelope retained by the multipart parser.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) const PUBLIC_MULTIPART_ENVELOPE_MAX_BYTES: usize = 64 * 1024;
+const PUBLIC_MULTIPART_ENVELOPE_MAX_BYTES: usize = 64 * 1024;
 /// Maximum accepted multipart boundary length.
 const PUBLIC_MULTIPART_BOUNDARY_MAX_BYTES: usize = 200;
 /// Marker propagated through Axum's body error for envelope-limit classification.

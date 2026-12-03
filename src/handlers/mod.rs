@@ -15,23 +15,10 @@ pub(crate) mod thread;
 
 mod multipart;
 
-#[expect(
-    unused_imports,
-    reason = "retain the existing crate-visible envelope limit path even without an external caller"
-)]
-pub(crate) use multipart::PUBLIC_MULTIPART_ENVELOPE_MAX_BYTES;
 pub(crate) use multipart::{
     PUBLIC_MULTIPART_REQUEST_MAX_BYTES, PUBLIC_UPLOAD_TIMEOUT, PostFormData, PostMultipartContext,
     TempUpload, discard_unknown_multipart_field, enforce_public_multipart_envelope,
     parse_post_multipart,
-};
-
-#[expect(
-    unused_imports,
-    reason = "retain existing crate-visible upload helper paths even when only called inside their private owner"
-)]
-pub(crate) use posting::{
-    classify_upload_error, process_audio_combo, process_audio_first_uploads, process_primary_upload,
 };
 
 use crate::error::AppError;

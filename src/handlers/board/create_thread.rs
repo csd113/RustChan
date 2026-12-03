@@ -235,22 +235,22 @@ pub(in crate::server) async fn create_thread(
                 } else {
                     None
                 };
-                Ok(render::render_board_page(
-                    &page_data,
-                    &crate::utils::crypto::make_csrf_form_token(
+                Ok(render::render_board_page(&render::BoardPageInput {
+                    data: &page_data,
+                    csrf_token: &crate::utils::crypto::make_csrf_form_token(
                         &csrf_for_error,
                         &CONFIG.cookie_secret,
                     ),
-                    admin_csrf_for_error.as_deref(),
-                    Some(&msg),
-                    Some(&post_form_state),
-                    &HashMap::new(),
-                    false,
-                    &banner_html,
-                    current_theme.as_deref(),
-                    true,
+                    admin_csrf_token: admin_csrf_for_error.as_deref(),
+                    error: Some(&msg),
+                    new_thread_prefill: Some(&post_form_state),
+                    thread_badges: &HashMap::new(),
+                    new_activity_enabled: false,
+                    board_banner_html: &banner_html,
+                    current_theme: current_theme.as_deref(),
+                    can_post: true,
                     user_preferences,
-                ))
+                }))
             })
             .await
             .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))??;

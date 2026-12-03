@@ -11,11 +11,7 @@ use crate::{
 /// Map typed upload rejections to HTTP errors without inspecting diagnostic text.
 /// Size/free-space failures are 413, prohibited content is 415, malformed content
 /// is 400 (422 in processed posting responses), and I/O failures remain private 500s.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private upload owner preserves the existing crate-visible handler facade"
-)]
-pub(crate) fn classify_upload_error(error: anyhow::Error) -> AppError {
+fn classify_upload_error(error: anyhow::Error) -> AppError {
     use crate::utils::files::UploadRejection;
 
     match error.downcast_ref::<UploadRejection>() {
@@ -71,11 +67,7 @@ pub(crate) fn classify_upload_error(error: anyhow::Error) -> AppError {
     clippy::too_many_lines,
     reason = "media validation, persistence, thumbnailing, and cleanup form one guarded operation"
 )]
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private upload owner preserves the existing crate-visible handler facade"
-)]
-pub(crate) fn process_primary_upload(
+fn process_primary_upload(
     file_data: Option<(TempUpload, String)>,
     board: &Board,
     mut lookup: impl FnMut(&str) -> Result<Option<db::CachedFile>>,
@@ -255,11 +247,7 @@ fn temp_upload_mime(upload: &TempUpload, allow_any_files: bool) -> Result<String
 ///
 /// Returns `Ok(None)` when `audio_file_data` is `None`.
 /// Must be called from inside a `spawn_blocking` closure.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private upload owner preserves the existing crate-visible handler facade"
-)]
-pub(crate) fn process_audio_combo(
+fn process_audio_combo(
     audio_file_data: Option<(TempUpload, String)>,
     primary_upload: Option<&crate::utils::files::UploadedFile>,
     board: &Board,
@@ -312,11 +300,7 @@ pub(crate) fn process_audio_combo(
     clippy::too_many_arguments,
     reason = "the parameters represent the three optional media inputs and their shared post context"
 )]
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private upload owner preserves the existing crate-visible handler facade"
-)]
-pub(crate) fn process_audio_first_uploads(
+fn process_audio_first_uploads(
     audio_file_data: Option<(TempUpload, String)>,
     image_file_data: Option<(TempUpload, String)>,
     fallback_file_data: Option<(TempUpload, String)>,

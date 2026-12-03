@@ -29,17 +29,7 @@ const MAX_PREVIEW_OBJECTS: usize = 4096;
 const MAX_PREVIEW_WORK: u64 = 512 * 1024 * 1024;
 
 /// Render a supported first page, rejecting unsafe/unsupported preview features.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "PDF rendering is an internal media helper"
-)]
-#[expect(
-    clippy::cast_possible_truncation,
-    clippy::cast_sign_loss,
-    clippy::as_conversions,
-    reason = "finite positive viewport dimensions are clamped to a checked u16 bound before rounding"
-)]
-pub(crate) fn render(input: &Path, output: &Path, max_dim: u32) -> Result<()> {
+pub(super) fn render(input: &Path, output: &Path, max_dim: u32) -> Result<()> {
     let max_dim = u16::try_from(max_dim).context("PDF thumbnail bound is too large")?;
     ensure!(max_dim > 0, "PDF thumbnail bound is empty");
     let source = std::fs::File::open(input)?;
@@ -67,8 +57,17 @@ pub(crate) fn render(input: &Path, output: &Path, max_dim: u32) -> Result<()> {
         "invalid PDF page geometry"
     );
     let scale = f32::from(max_dim) / width.max(height);
-    let pixel_width = (width * scale).round().clamp(1.0, f32::from(max_dim)) as u16;
-    let pixel_height = (height * scale).round().clamp(1.0, f32::from(max_dim)) as u16;
+    let to_pixels = |dimension: f32| {
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            clippy::as_conversions,
+            reason = "rounded finite viewport dimensions are clamped to the checked u16 bound"
+        )]
+        let pixels = (dimension * scale).round().clamp(1.0, f32::from(max_dim)) as u16;
+        pixels
+    };
+    let (pixel_width, pixel_height) = (to_pixels(width), to_pixels(height));
     super::images::validate_dimensions(u32::from(pixel_width), u32::from(pixel_height))?;
     ensure!(
         source_length

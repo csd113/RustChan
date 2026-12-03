@@ -1,13 +1,5 @@
 mod uploads;
 
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "forward the existing crate-visible handler facade without widening upload visibility"
-)]
-pub(crate) use uploads::{
-    classify_upload_error, process_audio_combo, process_audio_first_uploads, process_primary_upload,
-};
-
 use uploads::{
     ProcessedUploads, UploadConfig, build_pending_upload_op, finalize_pending_uploads,
     process_uploads,

@@ -436,19 +436,19 @@ pub(in crate::server) async fn board_index(
     );
     // HTML assembly is CPU work on already-owned data; keep it off the async workers.
     let html = crate::middleware::data_access::spawn_blocking(move || {
-        render::render_board_page(
-            &page_data,
-            &csrf,
-            admin_csrf.as_deref(),
-            None,
-            None,
-            &thread_badges,
-            thread_badges_enabled,
-            &banner_html,
-            current_theme.as_deref(),
+        render::render_board_page(&render::BoardPageInput {
+            data: &page_data,
+            csrf_token: &csrf,
+            admin_csrf_token: admin_csrf.as_deref(),
+            error: None,
+            new_thread_prefill: None,
+            thread_badges: &thread_badges,
+            new_activity_enabled: thread_badges_enabled,
+            board_banner_html: &banner_html,
+            current_theme: current_theme.as_deref(),
             can_post,
             user_preferences,
-        )
+        })
     })
     .await
     .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))?;

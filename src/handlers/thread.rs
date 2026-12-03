@@ -258,18 +258,18 @@ pub(in crate::server) async fn view_thread(
     .map(|message| (message, params.post));
     // HTML assembly is CPU work on already-owned data; keep it off the async workers.
     let html = crate::middleware::data_access::spawn_blocking(move || {
-        render::render_thread_page(
-            &page_data,
-            &csrf,
-            admin_csrf.as_deref(),
-            None,
+        render::render_thread_page(&render::ThreadPageInput {
+            data: &page_data,
+            csrf_token: &csrf,
+            admin_csrf_token: admin_csrf.as_deref(),
+            error: None,
             success,
-            None,
-            None,
-            current_theme.as_deref(),
+            reply_prefill: None,
+            edit_overlay_state: None,
+            current_theme: current_theme.as_deref(),
             can_post,
             user_preferences,
-        )
+        })
     })
     .await
     .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))?;
@@ -497,21 +497,21 @@ pub(in crate::server) async fn post_reply(
                 } else {
                     None
                 };
-                Ok(render::render_thread_page(
-                    &page_data,
-                    &crate::utils::crypto::make_csrf_form_token(
+                Ok(render::render_thread_page(&render::ThreadPageInput {
+                    data: &page_data,
+                    csrf_token: &crate::utils::crypto::make_csrf_form_token(
                         &csrf_for_error,
                         &CONFIG.cookie_secret,
                     ),
-                    admin_csrf_for_error.as_deref(),
-                    Some(&msg),
-                    None,
-                    Some(&post_form_state),
-                    None,
-                    current_theme.as_deref(),
-                    true,
+                    admin_csrf_token: admin_csrf_for_error.as_deref(),
+                    error: Some(&msg),
+                    success: None,
+                    reply_prefill: Some(&post_form_state),
+                    edit_overlay_state: None,
+                    current_theme: current_theme.as_deref(),
+                    can_post: true,
                     user_preferences,
-                ))
+                }))
             })
             .await
             .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))??;

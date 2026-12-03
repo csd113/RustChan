@@ -187,23 +187,34 @@ pub(super) fn load_board_page_data(
     })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the renderer accepts distinct request-scoped security, preference, and pagination inputs"
-)]
-pub(super) fn render_board_page(
-    data: &BoardPageData,
-    csrf_token: &str,
-    admin_csrf_token: Option<&str>,
-    error: Option<&str>,
-    new_thread_prefill: Option<&templates::forms::PostFormState>,
-    thread_badges: &std::collections::HashMap<i64, i64>,
-    new_activity_enabled: bool,
-    board_banner_html: &str,
-    current_theme: Option<&str>,
-    can_post: bool,
-    user_preferences: templates::UserPreferences,
-) -> String {
+pub(super) struct BoardPageInput<'a> {
+    pub(super) data: &'a BoardPageData,
+    pub(super) csrf_token: &'a str,
+    pub(super) admin_csrf_token: Option<&'a str>,
+    pub(super) error: Option<&'a str>,
+    pub(super) new_thread_prefill: Option<&'a templates::forms::PostFormState>,
+    pub(super) thread_badges: &'a std::collections::HashMap<i64, i64>,
+    pub(super) new_activity_enabled: bool,
+    pub(super) board_banner_html: &'a str,
+    pub(super) current_theme: Option<&'a str>,
+    pub(super) can_post: bool,
+    pub(super) user_preferences: templates::UserPreferences,
+}
+
+pub(super) fn render_board_page(input: &BoardPageInput<'_>) -> String {
+    let BoardPageInput {
+        data,
+        csrf_token,
+        admin_csrf_token,
+        error,
+        new_thread_prefill,
+        thread_badges,
+        new_activity_enabled,
+        board_banner_html,
+        current_theme,
+        can_post,
+        user_preferences,
+    } = *input;
     let boards = templates::live_boards();
     templates::board_page(
         &data.board,
@@ -301,22 +312,32 @@ pub(super) fn load_thread_page_data_window(
     })
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the renderer accepts distinct request-scoped security, preference, and thread-state inputs"
-)]
-pub(super) fn render_thread_page(
-    data: &ThreadPageData,
-    csrf_token: &str,
-    admin_csrf_token: Option<&str>,
-    error: Option<&str>,
-    success: Option<(&str, Option<i64>)>,
-    reply_prefill: Option<&templates::forms::PostFormState>,
-    edit_overlay_state: Option<&templates::thread::EditOverlayState>,
-    current_theme: Option<&str>,
-    can_post: bool,
-    user_preferences: templates::UserPreferences,
-) -> String {
+pub(super) struct ThreadPageInput<'a> {
+    pub(super) data: &'a ThreadPageData,
+    pub(super) csrf_token: &'a str,
+    pub(super) admin_csrf_token: Option<&'a str>,
+    pub(super) error: Option<&'a str>,
+    pub(super) success: Option<(&'a str, Option<i64>)>,
+    pub(super) reply_prefill: Option<&'a templates::forms::PostFormState>,
+    pub(super) edit_overlay_state: Option<&'a templates::thread::EditOverlayState>,
+    pub(super) current_theme: Option<&'a str>,
+    pub(super) can_post: bool,
+    pub(super) user_preferences: templates::UserPreferences,
+}
+
+pub(super) fn render_thread_page(input: &ThreadPageInput<'_>) -> String {
+    let ThreadPageInput {
+        data,
+        csrf_token,
+        admin_csrf_token,
+        error,
+        success,
+        reply_prefill,
+        edit_overlay_state,
+        current_theme,
+        can_post,
+        user_preferences,
+    } = *input;
     let boards = templates::live_boards();
     templates::thread::thread_page_window(
         &data.board,
