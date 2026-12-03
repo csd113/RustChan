@@ -14,9 +14,9 @@ working branch and are not part of the latest published download.
   so the control stays in the same place as you browse.
 - Updated the built-in Tor client to Arti 2.9.0 and adopted its upstream SQLite
   support. Tor settings and defaults are unchanged.
-- Updated the bundled SQLite and database connection libraries, along with the
-  SHA-2 and Curve25519 libraries. Moved the code to Rust 2024 without changing
-  the minimum supported Rust version.
+- Updated the SQLite bindings and connection pool, along with the SHA-2 and
+  Curve25519 libraries. Moved the code to Rust 2024 without changing the minimum
+  supported Rust version.
 
 ### Before you upgrade
 
