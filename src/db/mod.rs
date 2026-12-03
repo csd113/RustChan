@@ -33,6 +33,8 @@ mod schema;
 mod search_budget;
 /// First-run setup state and completion markers.
 pub mod setup;
+/// Site-wide settings and their defaults.
+pub mod site_settings;
 /// Built-in and custom theme persistence.
 pub mod themes;
 /// Thread creation, mutation, pruning, and archive queries.

@@ -4,9 +4,10 @@ use super::ChanStats;
 use super::content::render_boards;
 use super::dialogs::render_dialog;
 use super::help::render_help;
+use super::logs::LogSnapshot;
 use super::logs::render_logs;
-pub use super::logs::{LogSnapshot, load_log_snapshot};
 use super::state::{ConsoleState, NoticeSeverity, Screen, terminal_is_usable};
+use super::stats::database_footprint;
 use super::widgets::{
     ACCENT, DANGER, MUTED, SUCCESS, StatusKind, WARNING, fmt_bytes, fmt_uptime, fmt_uptime_compact,
     format_number_compact, format_number_signed_compact, panel, render_centered_state,
@@ -644,18 +645,6 @@ const fn footer_hints(app: &ConsoleState, width: u16) -> &'static [(&'static str
             ],
             Screen::Help => &[("↑↓", "Scroll"), ("Esc", "Return to screen")],
         }
-    }
-}
-
-/// Sum an observed database footprint only when all components are known.
-pub(super) fn database_footprint(stats: &ChanStats) -> i64 {
-    if stats.db_files.iter().any(|bytes| *bytes < 0) {
-        -1
-    } else {
-        stats
-            .db_files
-            .iter()
-            .fold(0_i64, |sum, bytes| sum.saturating_add(*bytes))
     }
 }
 
