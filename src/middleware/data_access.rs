@@ -1,7 +1,3 @@
-#![expect(
-    clippy::redundant_pub_crate,
-    reason = "access coordination is intentionally crate-scoped behind the middleware module"
-)]
 //! Drainable access to the live database and its associated files.
 
 use std::sync::Arc;
@@ -9,6 +5,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::sync::{OwnedRwLockReadGuard, OwnedRwLockWriteGuard, RwLock};
 
 /// Shared ownership keeps detached blocking work inside the drain boundary.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "the production module and its standalone regression include use crate-scoped access"
+)]
 pub(crate) type AccessLease = Arc<OwnedRwLockReadGuard<()>>;
 
 tokio::task_local! {
@@ -18,6 +18,10 @@ tokio::task_local! {
 
 /// Admission for live-state users and exclusive backup/recovery operations.
 #[derive(Clone, Debug, Default)]
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "the production module and its standalone regression include use crate-scoped access"
+)]
 pub(crate) struct DataAccess {
     lock: Arc<RwLock<()>>,
     blocked: Arc<AtomicBool>,
@@ -71,11 +75,19 @@ impl DataAccess {
 }
 
 /// Propagate access through the asynchronous request or worker operation.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "the production module and its standalone regression include use crate-scoped access"
+)]
 pub(crate) async fn scope<T>(lease: AccessLease, work: impl Future<Output = T>) -> T {
     ACCESS.scope(lease, work).await
 }
 
 /// Retain the caller's access even if its awaiting future is cancelled.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "the production module and its standalone regression include use crate-scoped access"
+)]
 pub(crate) fn spawn_blocking<F, T>(work: F) -> tokio::task::JoinHandle<T>
 where
     F: FnOnce() -> T + Send + 'static,
@@ -89,6 +101,10 @@ where
 }
 
 /// Preserve request access in deliberately detached administrative jobs.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "the production module and its standalone regression include use crate-scoped access"
+)]
 pub(crate) fn spawn<F>(work: F) -> tokio::task::JoinHandle<F::Output>
 where
     F: Future + Send + 'static,

@@ -13,7 +13,7 @@ use symphonia::core::io::{MediaSourceStream, MediaSourceStreamOptions};
 use symphonia::core::meta::MetadataOptions;
 use tokio_util::sync::CancellationToken;
 
-mod speex;
+mod ogg;
 
 /// Maximum actual header bytes read, including seeks and repeated scans.
 const MAX_HEADER_READ_BYTES: u64 = 64 * 1024 * 1024;
@@ -369,7 +369,7 @@ pub(crate) fn discrete_opus_header(
     timeout: Duration,
     cancel: Option<&CancellationToken>,
 ) -> Result<Option<Vec<u8>>> {
-    speex::discrete_opus_header(path, started, timeout, cancel)
+    ogg::discrete_opus_header(path, started, timeout, cancel)
 }
 
 /// Open a format reader using content signatures, never a client extension.
@@ -513,7 +513,7 @@ pub(crate) fn is_speex(
     timeout: Duration,
     cancel: Option<&CancellationToken>,
 ) -> Result<bool> {
-    speex::inspect(path, started, timeout, cancel)
+    ogg::inspect(path, started, timeout, cancel)
 }
 
 /// Inspect the broad stream category.
@@ -559,7 +559,7 @@ fn video_track_codec(
     }
     let started = Instant::now();
     let timeout = Duration::from_secs(crate::config::ffmpeg_timeout_secs());
-    super::audio::mp4::declared_video_codec(path, track_id, || {
+    super::mp4::declared_video_codec(path, track_id, || {
         ensure!(
             started.elapsed() < timeout,
             "MP4 video codec inspection timed out"

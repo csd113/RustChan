@@ -157,6 +157,6 @@ new artifact. See [database coordination](sqlite-engineering.md#transactions-and
 Delivery checks board permissions and filesystem containment, then streams the
 file. Public UUID media uses immutable caching; password-protected media requires
 private revalidation, and media errors use private no-store. Preserve those
-boundaries in [`src/handlers/board/media.rs`](../src/handlers/board/media.rs).
+boundaries in [`src/server/handlers/board/media.rs`](../src/server/handlers/board/media.rs).
 Backend routing lives in [`src/media/`](../src/media/) and
 [`src/workers/mod.rs`](../src/workers/mod.rs).

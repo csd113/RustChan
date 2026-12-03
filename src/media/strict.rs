@@ -1,10 +1,5 @@
 //! Conservative opt-in sanitization: only freshly encoded pixels are published.
 
-#![expect(
-    clippy::redundant_pub_crate,
-    reason = "sanitization helpers cross private subsystem boundaries without becoming public API"
-)]
-
 use super::{convert::ConversionResult, image_budget::ImageBudget, images};
 use crate::utils::files::UploadRejection;
 use anyhow::{Context as _, Result};
@@ -14,9 +9,17 @@ use std::io::BufReader;
 use std::path::Path;
 
 /// Safe explanation shared by primary and secondary upload rejection paths.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "used by upload handlers outside the media subsystem"
+)]
 pub(crate) const UNSUPPORTED_MESSAGE: &str = "This board requires metadata-safe uploads. Supported: JPEG, static PNG, BMP, GIF and WebP. Audio, video, PDF, SVG, HEIC/HEIF, TIFF and other files cannot currently be sanitized and are rejected.";
 
 /// Reject formats whose complete presentation cannot be safely re-encoded here.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "used by upload handlers outside the media subsystem"
+)]
 pub(crate) fn validate_format(input: &Path, mime: &str) -> Result<()> {
     match mime {
         "image/jpeg" | "image/bmp" | "image/gif" => Ok(()),
@@ -54,7 +57,7 @@ pub(crate) fn validate_format(input: &Path, mime: &str) -> Result<()> {
 /// Re-encode every accepted image, irrespective of output size or source format.
 /// Atomic staging and the shared byte/deadline budget prevent partial outputs;
 /// codec errors never invoke the ordinary original-byte fallback.
-pub(crate) fn sanitize(
+pub(super) fn sanitize(
     input: &Path,
     mime: &str,
     output_dir: &Path,
