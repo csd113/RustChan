@@ -9,22 +9,19 @@ pub mod handlers;
 pub mod cli;
 /// Full-screen terminal console.
 pub mod console;
-// The nested module name matches the server layer layout and keeps the public path stable.
-#[expect(
-    clippy::module_inception,
-    reason = "the nested name preserves the established crate::server::server module path"
-)]
 /// HTTP runtime implementation.
-pub mod server;
+pub mod http;
+/// Compatibility path for the original nested HTTP runtime.
+pub use http as server;
 
 use std::path::{Path, PathBuf};
 
-pub use server::run_server;
+pub use http::run_server;
 
 // Re-export the global atomics so console/ (and any future module) can
 // reference them as `crate::server::REQUEST_COUNT` etc. rather than the
 // longer `crate::server::server::REQUEST_COUNT`.
-pub use server::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT, SPINNER_TICK};
+pub use http::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT, SPINNER_TICK};
 
 // Re-export cleanup so main.rs panic hook can call it without a long path.
 pub use console::cleanup;
@@ -34,7 +31,7 @@ pub async fn request_boundary_middleware(
     request: axum::extract::Request,
     next: axum::middleware::Next,
 ) -> axum::response::Response {
-    server::secondary_listener_request_boundary(request, next).await
+    http::secondary_listener_request_boundary(request, next).await
 }
 
 /// Return a path's non-empty parent or the current-directory marker.

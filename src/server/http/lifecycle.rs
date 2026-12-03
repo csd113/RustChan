@@ -8,6 +8,9 @@ use tracing::Instrument as _;
 
 use super::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT, ScopedDecrement};
 
+/// Original tracing target, retained for existing `RUST_LOG` filters.
+const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server::lifecycle");
+
 /// Response header containing the generated request identifier.
 const REQUEST_ID_HEADER: &str = "x-request-id";
 
@@ -40,7 +43,7 @@ pub(super) async fn track_requests(
     let path = req.uri().path().chars().take(256).collect::<String>();
     let mut req = req;
     let _previous_request_id = req.extensions_mut().insert(req_id.clone());
-    let span = tracing::info_span!(
+    let span = tracing::info_span!(target: LOG_TARGET,
         "request",
         req_id = %req_id,
         method = %method,
@@ -118,7 +121,7 @@ pub(super) async fn shutdown_signal() {
 
     let ctrl_c = async {
         if let Err(e) = signal::ctrl_c().await {
-            tracing::error!("Failed to listen for Ctrl+C: {e}");
+            tracing::error!(target: LOG_TARGET, "Failed to listen for Ctrl+C: {e}");
         }
     };
 
@@ -129,7 +132,7 @@ pub(super) async fn shutdown_signal() {
                 let _previous_value = sig.recv().await;
             }
             Err(e) => {
-                tracing::error!("Failed to register SIGTERM handler: {e}");
+                tracing::error!(target: LOG_TARGET, "Failed to register SIGTERM handler: {e}");
                 std::future::pending::<()>().await;
             }
         }

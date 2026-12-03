@@ -19,6 +19,10 @@ use crate::config::{
 use crate::middleware::AppState;
 
 mod assets;
+
+/// Original tracing target, retained for existing `RUST_LOG` filters.
+const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server");
+
 /// Concrete periodic jobs owned by the server lifecycle.
 mod background;
 /// Native listener socket admission and handshake deadlines.
@@ -929,7 +933,7 @@ async fn run_server_lifecycle(
                             interval.reset();
                         }
                         () = cancel_stats.cancelled() => {
-                            tracing::debug!("Stats refresh task shutting down");
+                            tracing::debug!(target: LOG_TARGET, "Stats refresh task shutting down");
                             return;
                         }
                     }
@@ -1327,7 +1331,7 @@ async fn run_server_lifecycle(
     });
     match tokio::time::timeout_at(deadline, checkpoint).await {
         Ok(Ok(Ok(()))) => {}
-        result => tracing::warn!(
+        result => tracing::warn!(target: LOG_TARGET,
             ?result,
             "Final SQLite checkpoint did not complete; SQLite WAL recovery remains available"
         ),
@@ -1896,5 +1900,5 @@ async fn admit_console_operation(
 }
 
 #[cfg(test)]
-#[path = "server/tests/console_admission.rs"]
+#[path = "http/tests/console_admission.rs"]
 mod console_admission_tests;

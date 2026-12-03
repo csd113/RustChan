@@ -19,6 +19,9 @@ use super::{
 };
 use routes::{admin_routes, public_routes};
 
+/// Original tracing target, retained for existing `RUST_LOG` filters.
+const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server::router");
+
 /// Record generic server failures without exposing request query strings.
 fn log_http_failure(
     error: &tower_http::classify::ServerErrorsFailureClass,
@@ -106,7 +109,7 @@ pub(super) fn build_router(state: AppState, direct_https: bool) -> Router {
         .layer(
             tower_http::trace::TraceLayer::new_for_http()
                 .make_span_with(|request: &axum::http::Request<_>| {
-                    tracing::debug_span!(
+                    tracing::debug_span!(target: LOG_TARGET,
                         "http",
                         method = %request.method(),
                         path = %request.uri().path().chars().take(256).collect::<String>(),

@@ -8,7 +8,7 @@ use axum::{
 };
 
 use crate::middleware::AppState;
-use crate::server::server::observability;
+use crate::server::http::observability;
 use tower_http::limit::RequestBodyLimitLayer;
 
 /// Compose public pages, APIs, and media routes.
