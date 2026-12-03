@@ -1,7 +1,3 @@
-use super::archive::{
-    canonicalize_restored_banner_dir, convert_transfer_zip_to_full_restore_archive,
-    prepare_saved_full_restore_archive, validate_full_restore_archive_layout,
-};
 use super::http::{
     RestoreKind, log_restore_upload_started, restore_auth_preflight, restore_error_redirect_target,
     restore_failure_response, restore_start_response, restore_success_redirect_target,
@@ -9,12 +5,16 @@ use super::http::{
     validate_saved_backup_reference, validate_streamed_restore_upload,
 };
 use super::limits::copy_limited_with_total_budget;
+use super::restore_archive::{
+    canonicalize_restored_banner_dir, convert_transfer_zip_to_full_restore_archive,
+    prepare_saved_full_restore_archive, validate_full_restore_archive_layout,
+};
 use super::safety::RESTORE_TOTAL_EXTRACTED_MAX_BYTES;
 use super::safety::{
     BANNER_RESTORE_ENTRY_MAX_BYTES, create_staging_dir, remove_path_if_exists,
     validate_entry_path_under_prefix, validate_restore_safe_entry_name,
 };
-use super::{RestoreSavedForm, SQLITE_HEADER, archive, full_backup_dir, safety};
+use super::{RestoreSavedForm, SQLITE_HEADER, full_backup_dir, restore_archive, safety};
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
 use crate::handlers::admin::{
@@ -577,8 +577,8 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
                 db::baseline_schema_version()
             ))
         })?;
-        super::database::validate_full_restore_db_trust_boundary(&src)?;
-        super::database::recompute_restored_post_body_html(&src)?;
+        super::restore_database::validate_full_restore_db_trust_boundary(&src)?;
+        super::restore_database::recompute_restored_post_body_html(&src)?;
         scrub_full_restore_runtime_state(&src)?;
         db::rebuild_pending_fs_ops_for_restore(&src)?;
         db::insert_pending_fs_op(&src, &pending_restore_op)?;
@@ -802,8 +802,9 @@ pub(in crate::server) async fn admin_restore(
                     if archive.by_name("db/rustchan.sqlite3").is_ok() {
                         let legacy_path =
                             convert_transfer_zip_to_full_restore_archive(&mut archive)?;
-                        transfer_archive_guard =
-                            Some(archive::TempZipCleanupGuard::new(legacy_path.clone()));
+                        transfer_archive_guard = Some(restore_archive::TempZipCleanupGuard::new(
+                            legacy_path.clone(),
+                        ));
                         let legacy_file = std::fs::File::open(&legacy_path).map_err(|error| {
                             AppError::Internal(anyhow::anyhow!(
                                 "Open converted Backup v4 transfer zip: {error}"
@@ -910,7 +911,7 @@ pub(in crate::server) async fn restore_saved_full_backup(
             };
             let _restore_archive_guard = restore_archive_path
                 .as_ref()
-                .map(|(path, _)| archive::TempZipCleanupGuard::new(path.clone()));
+                .map(|(path, _)| restore_archive::TempZipCleanupGuard::new(path.clone()));
             let restore_budget = restore_archive_path
                 .as_ref()
                 .map_or(RESTORE_TOTAL_EXTRACTED_MAX_BYTES, |(_, budget)| *budget);

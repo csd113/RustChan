@@ -1,11 +1,11 @@
 use super::downloads::{prune_stale_temp_board_downloads, write_temp_board_download_token};
 use super::listing::{BackupListKind, enforce_full_backup_retention, invalidate_backup_list_cache};
 use super::safety::{log_backup_phase, log_backup_progress, validate_board_short_name};
-use super::storage::BackupStorageMode;
+use super::saved_backup::BackupStorageMode;
 use super::{
     add_dir_to_zip, board_backup_dir, board_manifest, count_files_in_dir, full_backup_dir,
-    local_backup_timestamp_label, safety, storage, temp_board_download_dir, unique_backup_filename,
-    zip_file_options_for_path,
+    local_backup_timestamp_label, safety, saved_backup, temp_board_download_dir,
+    unique_backup_filename, zip_file_options_for_path,
 };
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
@@ -108,9 +108,9 @@ pub(in crate::server) fn create_full_backup_to_server(
         .saturating_add(favicon_file_count)
         .saturating_add(banner_file_count)
         .saturating_add(tor_hidden_service_key_file_count);
-    let backup_id = storage::build_backup_id(storage::BackupScope::FullSite, "full-site");
-    let root_dir = storage::create_backup_root(&backup_id)?;
-    let mut incomplete = storage::IncompleteBackup::new(&root_dir);
+    let backup_id = saved_backup::build_backup_id(saved_backup::BackupScope::FullSite, "full-site");
+    let root_dir = saved_backup::create_backup_root(&backup_id)?;
+    let mut incomplete = saved_backup::IncompleteBackup::new(&root_dir);
     let db_dir = root_dir.join("db");
     let config_dir = root_dir.join("config");
     ensure_backup_dir(&db_dir)?;
@@ -141,7 +141,7 @@ pub(in crate::server) fn create_full_backup_to_server(
     let db_snapshot_size = std::fs::metadata(&db_snapshot_path)
         .map(|metadata| metadata.len())
         .map_err(|error| AppError::Internal(anyhow::anyhow!("Stat DB snapshot: {error}")))?;
-    let db_snapshot_sha = storage::sha256_hex_for_file(&db_snapshot_path)?;
+    let db_snapshot_sha = saved_backup::sha256_hex_for_file(&db_snapshot_path)?;
 
     let mut files = Vec::new();
     append_manifest_file(
@@ -149,7 +149,7 @@ pub(in crate::server) fn create_full_backup_to_server(
         "db/rustchan.sqlite3".to_owned(),
         None,
         None,
-        storage::BackupFileKind::Db,
+        saved_backup::BackupFileKind::Db,
         db_snapshot_size,
         db_snapshot_sha.clone(),
     );
@@ -164,7 +164,7 @@ pub(in crate::server) fn create_full_backup_to_server(
             "config/settings.toml".to_owned(),
             None,
             None,
-            storage::BackupFileKind::Settings,
+            saved_backup::BackupFileKind::Settings,
             size,
             sha256,
         );
@@ -192,7 +192,7 @@ pub(in crate::server) fn create_full_backup_to_server(
             })?;
             validate_board_short_name(board_short)?;
             let (logical_path, kind) =
-                storage::runtime_upload_path_to_logical(board_short, runtime_rel)?;
+                saved_backup::runtime_upload_path_to_logical(board_short, runtime_rel)?;
             Ok((
                 logical_path,
                 Some(runtime_rel.to_owned()),
@@ -213,7 +213,7 @@ pub(in crate::server) fn create_full_backup_to_server(
                 logical_path,
                 Some(format!("favicon/{runtime_rel}")),
                 None,
-                storage::BackupFileKind::Favicon,
+                saved_backup::BackupFileKind::Favicon,
             ))
         },
         Some(progress),
@@ -229,7 +229,7 @@ pub(in crate::server) fn create_full_backup_to_server(
                 logical_path,
                 Some(format!("banner/{runtime_rel}")),
                 None,
-                storage::BackupFileKind::Banner,
+                saved_backup::BackupFileKind::Banner,
             ))
         },
         Some(progress),
@@ -246,24 +246,24 @@ pub(in crate::server) fn create_full_backup_to_server(
                     logical_path,
                     Some(runtime_rel.to_owned()),
                     None,
-                    storage::BackupFileKind::TorKey,
+                    saved_backup::BackupFileKind::TorKey,
                 ))
             },
             Some(progress),
         )?;
     }
 
-    let mut manifest = storage::BackupManifest {
-        format: storage::BACKUP_V4_FORMAT.to_owned(),
-        archive_container: storage::ARCHIVE_CONTAINER.to_owned(),
+    let mut manifest = saved_backup::BackupManifest {
+        format: saved_backup::BACKUP_V4_FORMAT.to_owned(),
+        archive_container: saved_backup::ARCHIVE_CONTAINER.to_owned(),
         backup_id,
         created_at: jiff::Timestamp::now().as_second(),
         completed_at: None,
         rustchan_version: env!("CARGO_PKG_VERSION").to_owned(),
-        scope: storage::BackupScope::FullSite,
+        scope: saved_backup::BackupScope::FullSite,
         storage_mode,
         included_boards: boards,
-        includes: storage::BackupIncludeFlags {
+        includes: saved_backup::BackupIncludeFlags {
             database: true,
             settings: settings_path.is_file(),
             uploads: true,
@@ -272,7 +272,7 @@ pub(in crate::server) fn create_full_backup_to_server(
             board_exports: true,
             file_inventory: true,
         },
-        db_snapshot: Some(storage::DatabaseSnapshotInfo {
+        db_snapshot: Some(saved_backup::DatabaseSnapshotInfo {
             path: "db/rustchan.sqlite3".to_owned(),
             size: db_snapshot_size,
             sha256: db_snapshot_sha,
@@ -314,7 +314,7 @@ pub(in crate::server) fn create_full_backup_to_server(
         }
     }
 
-    let size = storage::scan_dir_stats(&root_dir).bytes;
+    let size = saved_backup::scan_dir_stats(&root_dir).bytes;
     tracing::info!(
         target: "admin",
         backup_id = %backup_ref,
@@ -342,9 +342,10 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
     job_id: u64,
     reason: &str,
 ) -> Result<String> {
-    let backup_id = storage::build_backup_id(storage::BackupScope::PreMaintenance, "pre-repair-db");
-    let root_dir = storage::create_backup_root(&backup_id)?;
-    let mut incomplete = storage::IncompleteBackup::new(&root_dir);
+    let backup_id =
+        saved_backup::build_backup_id(saved_backup::BackupScope::PreMaintenance, "pre-repair-db");
+    let root_dir = saved_backup::create_backup_root(&backup_id)?;
+    let mut incomplete = saved_backup::IncompleteBackup::new(&root_dir);
     let db_dir = root_dir.join("db");
     let config_dir = root_dir.join("config");
     let maintenance_dir = root_dir.join("maintenance");
@@ -373,7 +374,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
     let db_snapshot_size = std::fs::metadata(&db_snapshot_path)
         .map(|metadata| metadata.len())
         .map_err(|error| AppError::Internal(anyhow::anyhow!("Stat DB snapshot: {error}")))?;
-    let db_snapshot_sha = storage::sha256_hex_for_file(&db_snapshot_path)?;
+    let db_snapshot_sha = saved_backup::sha256_hex_for_file(&db_snapshot_path)?;
 
     let mut files = Vec::new();
     append_manifest_file(
@@ -381,7 +382,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
         "db/rustchan.sqlite3".to_owned(),
         None,
         None,
-        storage::BackupFileKind::Db,
+        saved_backup::BackupFileKind::Db,
         db_snapshot_size,
         db_snapshot_sha.clone(),
     );
@@ -395,7 +396,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
             "config/settings.toml".to_owned(),
             None,
             None,
-            storage::BackupFileKind::Settings,
+            saved_backup::BackupFileKind::Settings,
             size,
             sha256,
         );
@@ -419,7 +420,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
         "maintenance/repair-request.json".to_owned(),
         None,
         None,
-        storage::BackupFileKind::Maintenance,
+        saved_backup::BackupFileKind::Maintenance,
         request_size,
         request_sha,
     );
@@ -431,9 +432,9 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
         "maintenance/pre-integrity-check.txt".to_owned(),
         None,
         None,
-        storage::BackupFileKind::Maintenance,
+        saved_backup::BackupFileKind::Maintenance,
         u64::try_from(pre_integrity.len()).unwrap_or(u64::MAX),
-        storage::sha256_hex_for_bytes(pre_integrity.as_bytes()),
+        saved_backup::sha256_hex_for_bytes(pre_integrity.as_bytes()),
     );
 
     let foreign_key_path = maintenance_dir.join("pre-foreign-key-check.txt");
@@ -443,9 +444,9 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
         "maintenance/pre-foreign-key-check.txt".to_owned(),
         None,
         None,
-        storage::BackupFileKind::Maintenance,
+        saved_backup::BackupFileKind::Maintenance,
         u64::try_from(pre_foreign_key.len()).unwrap_or(u64::MAX),
-        storage::sha256_hex_for_bytes(pre_foreign_key.as_bytes()),
+        saved_backup::sha256_hex_for_bytes(pre_foreign_key.as_bytes()),
     );
 
     let schema_dump = {
@@ -476,9 +477,9 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
         "maintenance/pre-schema.sql".to_owned(),
         None,
         None,
-        storage::BackupFileKind::Maintenance,
+        saved_backup::BackupFileKind::Maintenance,
         u64::try_from(schema_dump.len()).unwrap_or(u64::MAX),
-        storage::sha256_hex_for_bytes(schema_dump.as_bytes()),
+        saved_backup::sha256_hex_for_bytes(schema_dump.as_bytes()),
     );
 
     let pending_fs_ops = db::list_pending_fs_ops(&export_conn)
@@ -501,7 +502,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
             "maintenance/pending-fs-ops.json".to_owned(),
             None,
             None,
-            storage::BackupFileKind::PendingFsOps,
+            saved_backup::BackupFileKind::PendingFsOps,
             size,
             sha256,
         );
@@ -510,17 +511,17 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
     progress.reset(crate::middleware::backup_phase::DONE);
     log_backup_phase(crate::middleware::backup_phase::DONE);
 
-    let manifest = storage::BackupManifest {
-        format: storage::BACKUP_V4_FORMAT.to_owned(),
-        archive_container: storage::ARCHIVE_CONTAINER.to_owned(),
+    let manifest = saved_backup::BackupManifest {
+        format: saved_backup::BACKUP_V4_FORMAT.to_owned(),
+        archive_container: saved_backup::ARCHIVE_CONTAINER.to_owned(),
         backup_id,
         created_at: jiff::Timestamp::now().as_second(),
         completed_at: None,
         rustchan_version: env!("CARGO_PKG_VERSION").to_owned(),
-        scope: storage::BackupScope::PreMaintenance,
+        scope: saved_backup::BackupScope::PreMaintenance,
         storage_mode: BackupStorageMode::Directory,
         included_boards: Vec::new(),
-        includes: storage::BackupIncludeFlags {
+        includes: saved_backup::BackupIncludeFlags {
             database: true,
             settings: settings_path.is_file(),
             uploads: false,
@@ -529,7 +530,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
             board_exports: false,
             file_inventory: false,
         },
-        db_snapshot: Some(storage::DatabaseSnapshotInfo {
+        db_snapshot: Some(saved_backup::DatabaseSnapshotInfo {
             path: "db/rustchan.sqlite3".to_owned(),
             size: db_snapshot_size,
             sha256: db_snapshot_sha,
@@ -538,7 +539,7 @@ pub(in crate::server::handlers::admin) fn create_pre_maintenance_backup_to_serve
         }),
         files,
         parts: Vec::new(),
-        maintenance: Some(storage::MaintenanceMetadata {
+        maintenance: Some(saved_backup::MaintenanceMetadata {
             operation: Some(operation.to_owned()),
             job_id: Some(job_id),
             requested_at: Some(jiff::Timestamp::now().as_second()),
@@ -657,7 +658,7 @@ fn write_pretty_json_file<T: serde::Serialize>(path: &Path, value: &T) -> Result
     write_backup_bytes(path, &bytes)?;
     Ok((
         u64::try_from(bytes.len()).unwrap_or(u64::MAX),
-        storage::sha256_hex_for_bytes(&bytes),
+        saved_backup::sha256_hex_for_bytes(&bytes),
     ))
 }
 
@@ -682,7 +683,7 @@ fn copy_regular_file_to_backup(source: &Path, destination: &Path) -> Result<(u64
             AppError::Internal(anyhow::anyhow!("Create {}: {error}", destination.display()))
         })?;
     restrict_backup_file(destination)?;
-    storage::copy_file_and_hash(source, &mut output)
+    saved_backup::copy_file_and_hash(source, &mut output)
 }
 
 /// Run a PRAGMA diagnostic for backup evidence.
@@ -962,12 +963,12 @@ pub(in crate::server) async fn create_board_backup(
                 .files_total
                 .store(file_count.saturating_add(1), Ordering::Relaxed);
 
-            let backup_id = storage::build_backup_id(
-                storage::BackupScope::Board,
+            let backup_id = saved_backup::build_backup_id(
+                saved_backup::BackupScope::Board,
                 &format!("board-{board_short}"),
             );
-            let root_dir = storage::create_backup_root(&backup_id)?;
-            let mut incomplete = storage::IncompleteBackup::new(&root_dir);
+            let root_dir = saved_backup::create_backup_root(&backup_id)?;
+            let mut incomplete = saved_backup::IncompleteBackup::new(&root_dir);
             let boards = vec![crate::models::BackupBoardSummary {
                 short_name: manifest.board.short_name.clone(),
                 name: manifest.board.name.clone(),
@@ -983,7 +984,7 @@ pub(in crate::server) async fn create_board_backup(
                 |_path, runtime_rel| {
                     let runtime_rel = format!("{board_short}/{runtime_rel}");
                     let (logical_path, kind) =
-                        storage::runtime_upload_path_to_logical(&board_short, &runtime_rel)?;
+                        saved_backup::runtime_upload_path_to_logical(&board_short, &runtime_rel)?;
                     Ok((
                         logical_path,
                         Some(runtime_rel),
@@ -994,17 +995,17 @@ pub(in crate::server) async fn create_board_backup(
                 Some(&progress),
             )?;
 
-            let manifest_v4 = storage::BackupManifest {
-                format: storage::BACKUP_V4_FORMAT.to_owned(),
-                archive_container: storage::ARCHIVE_CONTAINER.to_owned(),
+            let manifest_v4 = saved_backup::BackupManifest {
+                format: saved_backup::BACKUP_V4_FORMAT.to_owned(),
+                archive_container: saved_backup::ARCHIVE_CONTAINER.to_owned(),
                 backup_id,
                 created_at: jiff::Timestamp::now().as_second(),
                 completed_at: None,
                 rustchan_version: env!("CARGO_PKG_VERSION").to_owned(),
-                scope: storage::BackupScope::Board,
+                scope: saved_backup::BackupScope::Board,
                 storage_mode: BackupStorageMode::Directory,
                 included_boards: boards,
-                includes: storage::BackupIncludeFlags {
+                includes: saved_backup::BackupIncludeFlags {
                     database: false,
                     settings: false,
                     uploads: true,
@@ -1023,7 +1024,7 @@ pub(in crate::server) async fn create_board_backup(
             incomplete.publish();
             invalidate_backup_list_cache(&board_backup_dir(), BackupListKind::Board);
 
-            let size = storage::scan_dir_stats(&root_dir).bytes;
+            let size = saved_backup::scan_dir_stats(&root_dir).bytes;
             tracing::info!(
                 target: "admin",
                 board = %board_short,
@@ -1473,15 +1474,15 @@ fn collect_backup_board_summaries(
 }
 
 fn append_manifest_file(
-    entries: &mut Vec<storage::BackupFileEntry>,
+    entries: &mut Vec<saved_backup::BackupFileEntry>,
     logical_path: String,
     runtime_logical_path: Option<String>,
     board: Option<String>,
-    kind: storage::BackupFileKind,
+    kind: saved_backup::BackupFileKind,
     size: u64,
     sha256: String,
 ) {
-    entries.push(storage::BackupFileEntry {
+    entries.push(saved_backup::BackupFileEntry {
         logical_path,
         runtime_logical_path,
         board,
@@ -1502,13 +1503,13 @@ struct SplitZipPlannedPart {
 }
 
 fn plan_split_zip_parts(
-    files: &[storage::BackupFileEntry],
+    files: &[saved_backup::BackupFileEntry],
     target_part_size: u64,
 ) -> Vec<SplitZipPlannedPart> {
     let mut ordered = files
         .iter()
         .enumerate()
-        .collect::<Vec<(usize, &storage::BackupFileEntry)>>();
+        .collect::<Vec<(usize, &saved_backup::BackupFileEntry)>>();
     ordered.sort_by(|left, right| left.1.logical_path.cmp(&right.1.logical_path));
 
     let mut parts = Vec::new();
@@ -1550,10 +1551,10 @@ fn plan_split_zip_parts(
 )]
 fn materialize_split_zip_parts(
     root_dir: &Path,
-    manifest: &mut storage::BackupManifest,
+    manifest: &mut saved_backup::BackupManifest,
     target_part_size: u64,
 ) -> Result<()> {
-    let parts_dir = root_dir.join(storage::PARTS_DIR_NAME);
+    let parts_dir = root_dir.join(saved_backup::PARTS_DIR_NAME);
     ensure_backup_dir(&parts_dir)?;
     let planned_parts = plan_split_zip_parts(&manifest.files, target_part_size);
     let total_parts = u32::try_from(planned_parts.len()).map_err(|error| {
@@ -1638,7 +1639,7 @@ fn materialize_split_zip_parts(
             .map_err(|error| {
                 AppError::Internal(anyhow::anyhow!("Inspect {}: {error}", part_path.display()))
             })?;
-        let part_sha = storage::sha256_hex_for_file(&part_path)?;
+        let part_sha = saved_backup::sha256_hex_for_file(&part_path)?;
         for file_index in &planned.files {
             let entry = manifest.files.get_mut(*file_index).ok_or_else(|| {
                 AppError::Internal(anyhow::anyhow!("Invalid split ZIP planner index"))
@@ -1647,7 +1648,7 @@ fn materialize_split_zip_parts(
             entry.zip_entry_path = Some(entry.logical_path.clone());
             entry.compression_method = Some("zip".to_owned());
         }
-        part_infos.push(storage::BackupPartInfo {
+        part_infos.push(saved_backup::BackupPartInfo {
             filename: part_filename,
             part_index,
             total_parts,
@@ -1681,7 +1682,7 @@ fn materialize_split_zip_parts(
 fn copy_runtime_tree_to_backup<F>(
     source_root: &Path,
     destination_root: &Path,
-    entries: &mut Vec<storage::BackupFileEntry>,
+    entries: &mut Vec<saved_backup::BackupFileEntry>,
     mut map_entry: F,
     progress: Option<&crate::middleware::BackupProgress>,
 ) -> Result<()>
@@ -1693,14 +1694,14 @@ where
         String,
         Option<String>,
         Option<String>,
-        storage::BackupFileKind,
+        saved_backup::BackupFileKind,
     )>,
 {
     fn visit<F>(
         current: &Path,
         source_root: &Path,
         destination_root: &Path,
-        entries: &mut Vec<storage::BackupFileEntry>,
+        entries: &mut Vec<saved_backup::BackupFileEntry>,
         map_entry: &mut F,
         progress: Option<&crate::middleware::BackupProgress>,
     ) -> Result<()>
@@ -1712,7 +1713,7 @@ where
             String,
             Option<String>,
             Option<String>,
-            storage::BackupFileKind,
+            saved_backup::BackupFileKind,
         )>,
     {
         let dir_entries = std::fs::read_dir(current).map_err(|error| {
@@ -1750,7 +1751,7 @@ where
             }
             let runtime_rel = relative_path_string(&path, source_root)?;
             let (logical_path, runtime_logical_path, board, kind) = map_entry(&path, &runtime_rel)?;
-            storage::validate_logical_path(&logical_path)?;
+            saved_backup::validate_logical_path(&logical_path)?;
             let destination = destination_root.join(&logical_path);
             let (size, sha256) = copy_regular_file_to_backup(&path, &destination)?;
             append_manifest_file(
@@ -1788,7 +1789,7 @@ where
 fn write_board_exports(
     destination_root: &Path,
     manifest: &board_manifest::BoardBackupManifest,
-    entries: &mut Vec<storage::BackupFileEntry>,
+    entries: &mut Vec<saved_backup::BackupFileEntry>,
 ) -> Result<()> {
     validate_board_short_name(&manifest.board.short_name)?;
     let board_root = destination_root
@@ -1803,7 +1804,7 @@ fn write_board_exports(
         format!("boards/{}/board.json", manifest.board.short_name),
         None,
         Some(manifest.board.short_name.clone()),
-        storage::BackupFileKind::BoardJson,
+        saved_backup::BackupFileKind::BoardJson,
         board_json_size,
         board_json_sha,
     );
@@ -1815,7 +1816,7 @@ fn write_board_exports(
         format!("boards/{}/threads.jsonl", manifest.board.short_name),
         None,
         Some(manifest.board.short_name.clone()),
-        storage::BackupFileKind::ThreadExport,
+        saved_backup::BackupFileKind::ThreadExport,
         threads_size,
         threads_sha,
     );
@@ -1827,7 +1828,7 @@ fn write_board_exports(
         format!("boards/{}/posts.jsonl", manifest.board.short_name),
         None,
         Some(manifest.board.short_name.clone()),
-        storage::BackupFileKind::PostExport,
+        saved_backup::BackupFileKind::PostExport,
         posts_size,
         posts_sha,
     );
@@ -1839,18 +1840,21 @@ fn write_board_exports(
         format!("boards/{}/files.jsonl", manifest.board.short_name),
         None,
         Some(manifest.board.short_name.clone()),
-        storage::BackupFileKind::FileInventoryExport,
+        saved_backup::BackupFileKind::FileInventoryExport,
         files_size,
         files_sha,
     );
     Ok(())
 }
 
-fn finalize_saved_backup(root_dir: &Path, mut manifest: storage::BackupManifest) -> Result<String> {
+fn finalize_saved_backup(
+    root_dir: &Path,
+    mut manifest: saved_backup::BackupManifest,
+) -> Result<String> {
     manifest.completed_at = Some(jiff::Timestamp::now().as_second());
 
-    let mut metadata = storage::BackupMetadata {
-        format: storage::BACKUP_V4_FORMAT.to_owned(),
+    let mut metadata = saved_backup::BackupMetadata {
+        format: saved_backup::BACKUP_V4_FORMAT.to_owned(),
         backup_id: manifest.backup_id.clone(),
         scope: manifest.scope,
         storage_mode: manifest.storage_mode,
@@ -1863,20 +1867,20 @@ fn finalize_saved_backup(root_dir: &Path, mut manifest: storage::BackupManifest)
         included_boards: manifest.included_boards.clone(),
         manifest_path: Some(
             root_dir
-                .join(storage::MANIFEST_FILE_NAME)
+                .join(saved_backup::MANIFEST_FILE_NAME)
                 .display()
                 .to_string(),
         ),
     };
 
-    let manifest_path = root_dir.join(storage::MANIFEST_FILE_NAME);
-    let metadata_path = root_dir.join(storage::BACKUP_METADATA_FILE_NAME);
-    let readme_path = root_dir.join(storage::README_FILE_NAME);
+    let manifest_path = root_dir.join(saved_backup::MANIFEST_FILE_NAME);
+    let metadata_path = root_dir.join(saved_backup::BACKUP_METADATA_FILE_NAME);
+    let readme_path = root_dir.join(saved_backup::README_FILE_NAME);
 
-    storage::write_json_pretty(&manifest_path, &manifest)?;
-    storage::write_json_pretty(&metadata_path, &metadata)?;
-    let readme = storage::build_readme(&manifest, &metadata, manifest.includes.tor_keys);
-    storage::write_text(&readme_path, &readme)?;
+    saved_backup::write_json_pretty(&manifest_path, &manifest)?;
+    saved_backup::write_json_pretty(&metadata_path, &metadata)?;
+    let readme = saved_backup::build_readme(&manifest, &metadata, manifest.includes.tor_keys);
+    saved_backup::write_text(&readme_path, &readme)?;
 
     let part_paths = manifest
         .parts
@@ -1884,16 +1888,19 @@ fn finalize_saved_backup(root_dir: &Path, mut manifest: storage::BackupManifest)
         .map(|part| root_dir.join(&part.filename))
         .collect::<Vec<_>>();
     let part_path_refs = part_paths.iter().map(PathBuf::as_path).collect::<Vec<_>>();
-    storage::write_root_checksums(root_dir, &part_path_refs)?;
-    metadata.total_size_bytes = storage::scan_dir_stats(root_dir).bytes;
-    storage::write_json_pretty(&metadata_path, &metadata)?;
+    saved_backup::write_root_checksums(root_dir, &part_path_refs)?;
+    metadata.total_size_bytes = saved_backup::scan_dir_stats(root_dir).bytes;
+    saved_backup::write_json_pretty(&metadata_path, &metadata)?;
     // Sync payloads and validate the same inventory/schema consumed by restore
     // before publishing success or allowing retention to remove older copies.
     super::recovery::sync_staged_tree(root_dir)?;
-    drop(storage::verify_backup_candidate(root_dir, manifest.scope)?);
+    drop(saved_backup::verify_backup_candidate(
+        root_dir,
+        manifest.scope,
+    )?);
     metadata.verified = true;
-    storage::write_json_pretty(&metadata_path, &metadata)?;
-    storage::write_root_checksums(root_dir, &part_path_refs)?;
+    saved_backup::write_json_pretty(&metadata_path, &metadata)?;
+    saved_backup::write_root_checksums(root_dir, &part_path_refs)?;
     super::recovery::sync_staged_tree(root_dir)?;
     Ok(manifest.backup_id)
 }

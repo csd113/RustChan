@@ -1,5 +1,5 @@
-use super::storage::BackupStorageMode;
-use super::{board_backup_dir, full_backup_dir, safety, storage};
+use super::saved_backup::BackupStorageMode;
+use super::{board_backup_dir, full_backup_dir, safety, saved_backup};
 use crate::error::{AppError, Result};
 use crate::models::BackupInfo;
 use std::collections::HashMap;
@@ -42,7 +42,7 @@ pub(in crate::server) enum BackupListKind {
 }
 
 fn backup_list_cache_key(dir: &Path, kind: BackupListKind) -> BackupListCacheKey {
-    (dir.to_path_buf(), storage::backups_root_dir(), kind)
+    (dir.to_path_buf(), saved_backup::backups_root_dir(), kind)
 }
 
 fn current_dir_modified(dir: &Path) -> Option<SystemTime> {
@@ -51,7 +51,7 @@ fn current_dir_modified(dir: &Path) -> Option<SystemTime> {
 
 fn current_source_modified(dir: &Path) -> Option<SystemTime> {
     let mut modified = current_dir_modified(dir);
-    let root_modified = current_dir_modified(&storage::backups_root_dir());
+    let root_modified = current_dir_modified(&saved_backup::backups_root_dir());
     if root_modified > modified {
         modified = root_modified;
     }
@@ -76,39 +76,39 @@ fn modified_string_from_epoch(epoch: Option<i64>) -> String {
         .unwrap_or_default()
 }
 
-const fn metadata_scope_matches(kind: BackupListKind, scope: storage::BackupScope) -> bool {
+const fn metadata_scope_matches(kind: BackupListKind, scope: saved_backup::BackupScope) -> bool {
     match kind {
         BackupListKind::Full => matches!(
             scope,
-            storage::BackupScope::FullSite
-                | storage::BackupScope::SelectedBoards
-                | storage::BackupScope::PreMaintenance
+            saved_backup::BackupScope::FullSite
+                | saved_backup::BackupScope::SelectedBoards
+                | saved_backup::BackupScope::PreMaintenance
         ),
-        BackupListKind::Board => matches!(scope, storage::BackupScope::Board),
+        BackupListKind::Board => matches!(scope, saved_backup::BackupScope::Board),
     }
 }
 
-fn scope_label(scope: storage::BackupScope) -> String {
+fn scope_label(scope: saved_backup::BackupScope) -> String {
     match scope {
-        storage::BackupScope::FullSite => "Full site".to_owned(),
-        storage::BackupScope::Board => "Board".to_owned(),
-        storage::BackupScope::SelectedBoards => "Selected boards".to_owned(),
-        storage::BackupScope::PreMaintenance => "Pre-maintenance".to_owned(),
+        saved_backup::BackupScope::FullSite => "Full site".to_owned(),
+        saved_backup::BackupScope::Board => "Board".to_owned(),
+        saved_backup::BackupScope::SelectedBoards => "Selected boards".to_owned(),
+        saved_backup::BackupScope::PreMaintenance => "Pre-maintenance".to_owned(),
     }
 }
 
 /// Lists saved backups using their manifests and metadata.
 fn list_saved_backups(kind: BackupListKind) -> Vec<BackupInfo> {
     let mut backups = Vec::new();
-    for layout in storage::list_saved_backup_layouts() {
-        let Ok(metadata) = storage::load_metadata(&layout.metadata_path) else {
+    for layout in saved_backup::list_saved_backup_layouts() {
+        let Ok(metadata) = saved_backup::load_metadata(&layout.metadata_path) else {
             continue;
         };
-        let Ok(manifest) = storage::load_manifest(&layout.manifest_path) else {
+        let Ok(manifest) = saved_backup::load_manifest(&layout.manifest_path) else {
             continue;
         };
         let listing_validation =
-            storage::validate_saved_backup_metadata(&layout, &metadata, &manifest, true);
+            saved_backup::validate_saved_backup_metadata(&layout, &metadata, &manifest, true);
         let (modified_epoch, verified, verified_note) = match listing_validation {
             Ok(completed_at) => (
                 Some(completed_at),
@@ -283,7 +283,7 @@ pub(in crate::server) fn list_backup_files(dir: &Path, kind: BackupListKind) -> 
 }
 
 pub(super) fn safe_saved_backup_dir_for_delete(path: &Path) -> Result<()> {
-    let backup_root = storage::backups_root_dir();
+    let backup_root = saved_backup::backups_root_dir();
     crate::utils::fs_security::assert_dir_no_symlink(path).map_err(|error| {
         AppError::BadRequest(format!(
             "Saved backup directory {} is unsafe to delete: {error}",
@@ -319,7 +319,7 @@ pub(super) fn prune_full_backup_dir_to_limit(dir: &Path, keep_limit: usize) -> R
         |backup| {
             let path = Path::new(&backup.server_path);
             let result = if path.is_dir() {
-                storage::verify_saved_backup(path, &[storage::BackupScope::FullSite])
+                saved_backup::verify_saved_backup(path, &[saved_backup::BackupScope::FullSite])
                     .map(|_verified| ())
             } else {
                 safety::verify_full_backup_zip(path).map(|_manifest| ())

@@ -1,6 +1,6 @@
 use super::http::{validate_backup_zip_filename, validate_saved_backup_reference};
 use super::listing::{BackupListKind, invalidate_backup_list_cache};
-use super::{board_backup_dir, full_backup_dir, listing, storage, temp_board_download_dir};
+use super::{board_backup_dir, full_backup_dir, listing, saved_backup, temp_board_download_dir};
 use crate::error::{AppError, Result};
 use crate::handlers::admin::{
     SESSION_COOKIE, require_admin_post_origin_and_csrf, require_admin_session_sid,
@@ -210,16 +210,16 @@ pub(in crate::server) async fn download_backup(
         }
         let safe_part = validate_backup_zip_filename(part_name)?;
         let backup_root = crate::config::backups_dir().join(&safe_filename);
-        let expected_scopes: &[storage::BackupScope] = match kind.as_str() {
-            "full" => &[storage::BackupScope::FullSite],
-            "board" => &[storage::BackupScope::Board],
+        let expected_scopes: &[saved_backup::BackupScope] = match kind.as_str() {
+            "full" => &[saved_backup::BackupScope::FullSite],
+            "board" => &[saved_backup::BackupScope::Board],
             _ => {
                 return Err(AppError::BadRequest(
                     "Backup parts are not available for this download kind.".into(),
                 ));
             }
         };
-        let verified = storage::verify_saved_backup(&backup_root, expected_scopes)?;
+        let verified = saved_backup::verify_saved_backup(&backup_root, expected_scopes)?;
         let part_filename = format!("parts/{safe_part}");
         let part = verified
             .manifest
@@ -243,7 +243,7 @@ pub(in crate::server) async fn download_backup(
                 "Backup part size changed since verification.".into(),
             ));
         }
-        let file_sha256 = storage::sha256_hex_for_file(&resolved)?;
+        let file_sha256 = saved_backup::sha256_hex_for_file(&resolved)?;
         if file_sha256 != part.sha256 {
             return Err(AppError::BadRequest(
                 "Backup part checksum changed since verification.".into(),

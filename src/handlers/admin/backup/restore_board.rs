@@ -1,7 +1,3 @@
-use super::archive::{
-    extract_board_archive_from_full_backup, extract_board_archive_from_saved_full_backup,
-    parse_board_backup_manifest_from_zip, prepare_saved_board_restore_archive,
-};
 use super::downloads::write_temp_board_download_token;
 use super::http::{
     RestoreKind, log_restore_upload_started, redirect_page_response, restore_auth_preflight,
@@ -10,14 +6,18 @@ use super::http::{
     stream_restore_upload_to_tempfile, validate_saved_backup_reference,
     validate_streamed_restore_upload,
 };
+use super::restore_archive::{
+    extract_board_archive_from_full_backup, extract_board_archive_from_saved_full_backup,
+    parse_board_backup_manifest_from_zip, prepare_saved_board_restore_archive,
+};
 use super::safety::{
     BOARD_MANIFEST_MAX_BYTES, create_staging_dir, extract_uploads_to_dir, read_limited_bytes,
     remap_body_quotelinks, remove_path_if_exists, render_restored_body_html,
     validate_board_short_name,
 };
 use super::{
-    BOARD_BACKUP_RESTORE_SECTION, RestoreSavedForm, archive, board_backup_dir, board_manifest,
-    full_backup_dir, safety, temp_board_download_dir,
+    BOARD_BACKUP_RESTORE_SECTION, RestoreSavedForm, board_backup_dir, board_manifest,
+    full_backup_dir, restore_archive, safety, temp_board_download_dir,
 };
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
@@ -1019,7 +1019,7 @@ pub(in crate::server) async fn extract_board_from_full_backup(
                             &safe_board,
                         )?;
                     let mut temp_zip_guard =
-                        archive::TempZipCleanupGuard::new(temp_zip_path.clone());
+                        restore_archive::TempZipCleanupGuard::new(temp_zip_path.clone());
                     let staged_path = temp_board_download_dir().join(&filename);
                     std::fs::rename(&temp_zip_path, &staged_path).map_err(|error| {
                         AppError::Internal(anyhow::anyhow!(
@@ -1166,7 +1166,7 @@ pub(in crate::server) async fn restore_saved_board_backup(
                 };
                 let _restore_archive_guard = restore_archive_path
                     .as_ref()
-                    .map(|(path, _)| archive::TempZipCleanupGuard::new(path.clone()));
+                    .map(|(path, _)| restore_archive::TempZipCleanupGuard::new(path.clone()));
                 let restore_budget = restore_archive_path
                     .as_ref()
                     .map_or(safety::RESTORE_TOTAL_EXTRACTED_MAX_BYTES, |(_, budget)| {

@@ -29,22 +29,22 @@ use tokio_util::io::ReaderStream;
 
 use super::{SESSION_COOKIE, check_admin_csrf_jar, require_admin_session_sid};
 
-mod archive;
 mod board_manifest;
 mod create;
-mod database;
 mod downloads;
 mod http;
 mod limits;
 mod listing;
 mod recovery;
 mod recovery_files;
+mod restore_archive;
 mod restore_board;
+mod restore_database;
 mod restore_full;
 mod retention;
 mod safety;
-mod storage;
-pub(in crate::server) use storage::BackupStorageMode;
+mod saved_backup;
+pub(in crate::server) use saved_backup::BackupStorageMode;
 
 pub(in crate::server) use create::*;
 pub(in crate::server) use downloads::{backup_progress_json, delete_backup, download_backup};
@@ -81,10 +81,10 @@ where
     Ok(super::settings::checkbox_is_on(value.as_deref()))
 }
 
-use archive::{parse_board_backup_manifest_from_zip, prepare_saved_board_restore_archive};
 use downloads::write_temp_board_download_token;
 use listing::latest_board_backup_reference;
 pub(in crate::server) use listing::latest_verified_full_backup_modified_time;
+use restore_archive::{parse_board_backup_manifest_from_zip, prepare_saved_board_restore_archive};
 
 #[expect(
     clippy::too_many_lines,
@@ -560,7 +560,7 @@ pub(in crate::server) async fn board_backup(
     if saved_root.is_dir() {
         let (temp_zip, temp_name, _budget) =
             prepare_saved_board_restore_archive(&saved_root, Some(&safe_board))?;
-        let mut temp_zip_guard = archive::TempZipCleanupGuard::new(temp_zip.clone());
+        let mut temp_zip_guard = restore_archive::TempZipCleanupGuard::new(temp_zip.clone());
         let download_token = new_session_id();
         write_temp_board_download_token(&temp_name, &download_token)?;
         let download_dir = temp_board_download_dir();
