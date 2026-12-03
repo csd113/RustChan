@@ -24,7 +24,7 @@ site data.
 Saved full-site backups (directory and split ZIP) and pre-maintenance snapshots
 include `config/settings.toml` when the source has a settings file. A transfer
 ZIP that packages a saved backup can carry that copy. Standalone full ZIPs
-created with **Download** and board backups do not include the settings file.
+and board backups do not include the settings file.
 
 An in-app full restore applies the database (including database-backed site
 settings), managed media and appearance assets, and Tor identity keys only
