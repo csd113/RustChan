@@ -105,7 +105,7 @@ python3 tools/check_local_tooling.py
 
 The release workflow and separately dispatched
 [upgrade workflow](.github/workflows/upgrade.yml) run
-[`src/db/tests/binary_upgrade.py`](src/db/tests/binary_upgrade.py) against
+[`tools/upgrade/binary_upgrade.py`](tools/upgrade/binary_upgrade.py) against
 disposable 1.7.1 installations. This slower gate is separate from normal push CI
 and Cargo tests. Follow that workflow's inputs; do not use a live installation.
 
