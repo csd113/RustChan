@@ -10,7 +10,7 @@ running site. Test a restore on a disposable installation before relying on it.
 
 | Need | Use |
 | --- | --- |
-| Save site content and settings | A full-site backup in the admin panel |
+| Save site content and keep a copy of server settings | A full-site backup saved to the server |
 | Export or restore one board | A board backup, or extract/restore that board from a saved full backup |
 | Recover an entire installation or roll back an upgrade | A complete stopped filesystem copy plus its matching executable or container image |
 
@@ -21,10 +21,24 @@ For restore, choose a saved backup or upload a supported archive from your compu
 Read the selected operation's scope before confirming: a full restore replaces
 site data.
 
-Full application backups include the database, settings, managed media and
-appearance assets, and optionally Tor keys. They do **not** replace a full copy
-of TLS/runtime state and every custom external path. Board backups do not
-preserve the site's Tor identity.
+Saved full-site backups (directory and split ZIP) and pre-maintenance snapshots
+include `config/settings.toml` when the source has a settings file. A transfer
+ZIP that packages a saved backup can carry that copy. Standalone full ZIPs
+created with **Download** and board backups do not include the settings file.
+
+An in-app full restore applies the database (including database-backed site
+settings), managed media and appearance assets, and Tor identity keys only
+when included and explicitly requested. It does not install a bundled
+`settings.toml` or change environment overrides. Recover file-based settings
+separately with RustChan stopped, reviewing paths and secrets before restarting.
+These backups are not a full copy of TLS/runtime state or custom external paths.
+Board backups do not preserve the site's Tor identity.
+
+New board exports carry the four persisted image, video, audio, and PDF limits
+in bytes. Zero keeps its existing meaning of using the destination's configured
+fallback. For older exports that omit a limit, restore keeps that limit on an
+existing board or uses the database default on a new board. Board menu order
+and the default theme reference stay local to the destination.
 
 ## Make a complete filesystem copy
 

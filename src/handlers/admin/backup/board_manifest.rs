@@ -18,6 +18,14 @@ pub(in crate::server::handlers::admin::backup) struct BoardRow {
     #[serde(default = "default_max_archived_threads")]
     pub max_archived_threads: i64,
     pub bump_limit: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_image_size: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_video_size: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_audio_size: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_pdf_size: Option<i64>,
     #[serde(default = "default_true")]
     pub allow_images: bool,
     #[serde(default = "default_true")]
@@ -120,6 +128,16 @@ pub(in crate::server::handlers::admin::backup) struct PostRow {
     pub is_op: bool,
     pub media_processing_state: Option<String>,
     pub media_processing_error: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_file_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_file_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_file_size: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub audio_mime_type: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edited_at: Option<i64>,
 }
 
 #[derive(Serialize, Deserialize)]

@@ -1136,7 +1136,8 @@ pub(super) fn build_board_backup_manifest(
                      allow_images, allow_video, allow_audio, allow_pdf, allow_any_files, allow_tripcodes,
                      edit_window_secs, allow_editing, allow_self_delete, allow_archive, allow_video_embeds,
                      allow_captcha, show_poster_ids, collapse_greentext, post_cooldown_secs,
-                     banner_mode, access_mode, access_password_hash, created_at, strict_metadata_uploads
+                     banner_mode, access_mode, access_password_hash, created_at, strict_metadata_uploads,
+                     max_image_size, max_video_size, max_audio_size, max_pdf_size
               FROM boards WHERE short_name = ?1",
             params![board_short],
             |row| {
@@ -1169,6 +1170,10 @@ pub(super) fn build_board_backup_manifest(
                     access_password_hash: row.get(25)?,
                     created_at: row.get(26)?,
                     strict_metadata_uploads: row.get::<_, i64>(27)? != 0,
+                    max_image_size: Some(row.get(28)?),
+                    max_video_size: Some(row.get(29)?),
+                    max_audio_size: Some(row.get(30)?),
+                    max_pdf_size: Some(row.get(31)?),
                 })
             },
         )
@@ -1201,7 +1206,8 @@ pub(super) fn build_board_backup_manifest(
         "SELECT id, thread_id, board_id, name, tripcode, subject, body, body_html,
                 ip_hash, file_path, file_name, file_size, thumb_path, mime_type,
                 media_type, created_at, deletion_token, is_op,
-                media_processing_state, media_processing_error
+                media_processing_state, media_processing_error,
+                audio_file_path, audio_file_name, audio_file_size, audio_mime_type, edited_at
          FROM posts WHERE board_id = ?1 ORDER BY id ASC",
         |row| {
             Ok(PostRow {
@@ -1225,6 +1231,11 @@ pub(super) fn build_board_backup_manifest(
                 is_op: row.get::<_, i64>(17)? != 0,
                 media_processing_state: row.get(18)?,
                 media_processing_error: row.get(19)?,
+                audio_file_path: row.get(20)?,
+                audio_file_name: row.get(21)?,
+                audio_file_size: row.get(22)?,
+                audio_mime_type: row.get(23)?,
+                edited_at: row.get(24)?,
             })
         },
     )?;

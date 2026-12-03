@@ -8,6 +8,8 @@ working branch and are not part of the latest published download.
 ## Unreleased
 
 - Fixed periodic 503 responses when filesystem recovery had no work to do.
+- Board restores preserve secondary audio, post edit times, and upload limits.
+  Full restores refresh live site metadata even when administrators need to sign in again.
 
 ## RustChan 1.8.0
 

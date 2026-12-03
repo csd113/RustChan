@@ -529,19 +529,6 @@ pub(super) fn scan_dir_stats(dir: &Path) -> DirectoryStats {
     stats
 }
 
-/// Validates backup ID matches parts.
-fn validate_backup_id_matches_parts(manifest: &BackupManifest) -> Result<()> {
-    for part in &manifest.parts {
-        if part.backup_id != manifest.backup_id {
-            return Err(AppError::BadRequest(format!(
-                "Backup v4 part {} belongs to backup_id {}, expected {}.",
-                part.filename, part.backup_id, manifest.backup_id
-            )));
-        }
-    }
-    Ok(())
-}
-
 pub(super) fn build_readme(
     manifest: &BackupManifest,
     metadata: &BackupMetadata,
@@ -1285,59 +1272,9 @@ fn verify_split_zip_files(
     layout_ref: &str,
 ) -> Result<(HashMap<String, VerifiedFile>, HashSet<String>)> {
     let mut allowed_files = HashSet::new();
-    let mut part_indexes = HashSet::new();
-    let mut part_filenames = HashSet::new();
     let mut part_paths = HashMap::new();
-    let expected_total = u32::try_from(manifest.parts.len()).unwrap_or(u32::MAX);
-    if manifest.parts.is_empty() {
-        return Err(AppError::BadRequest(format!(
-            "Saved backup {layout_ref} is split ZIP but has no parts."
-        )));
-    }
     for part in &manifest.parts {
-        if !part_filenames.insert(part.filename.clone()) {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} contains duplicate split ZIP part filename '{}'.",
-                part.filename
-            )));
-        }
-        if !part_indexes.insert(part.part_index) {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} contains duplicate split ZIP part index {}.",
-                part.part_index
-            )));
-        }
-        if part.part_index == 0 || part.part_index > expected_total {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} has split ZIP part index {} outside 1..={expected_total}.",
-                part.part_index
-            )));
-        }
-        if part.total_parts != expected_total {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} has inconsistent split ZIP total_parts metadata."
-            )));
-        }
-        let filename_index = parse_split_part_index(&part.filename)?;
-        if filename_index != part.part_index {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} split ZIP filename '{}' does not match part index {}.",
-                part.filename, part.part_index
-            )));
-        }
         let part_path = verify_split_part_path(root_dir, &part.filename)?;
-        let metadata = std::fs::metadata(&part_path).map_err(|error| {
-            AppError::Internal(anyhow::anyhow!(
-                "Inspect split ZIP part {}: {error}",
-                part_path.display()
-            ))
-        })?;
-        if metadata.len() != part.size {
-            return Err(AppError::BadRequest(format!(
-                "Backup v4 split part '{}' size mismatch.",
-                part.filename
-            )));
-        }
         let actual_sha256 = sha256_hex_for_file(&part_path)?;
         if actual_sha256 != part.sha256 {
             return Err(AppError::BadRequest(format!(
@@ -1348,37 +1285,15 @@ fn verify_split_zip_files(
         let _completed_value = allowed_files.insert(part.filename.clone());
         let _previous_value = part_paths.insert(part.filename.clone(), part_path);
     }
-    for expected_index in 1..=expected_total {
-        if !part_indexes.contains(&expected_index) {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} is missing split ZIP part index {expected_index}."
-            )));
-        }
-    }
-
     let mut declared_by_part: HashMap<String, HashMap<String, &BackupFileEntry>> = HashMap::new();
     let mut root_entries = Vec::new();
-    let mut declared_logical_paths = HashSet::new();
     for entry in &manifest.files {
-        if !declared_logical_paths.insert(entry.logical_path.clone()) {
-            return Err(AppError::BadRequest(format!(
-                "Saved backup {layout_ref} contains duplicate logical path '{}'.",
-                entry.logical_path
-            )));
-        }
         match entry.zip_part.as_deref() {
             Some(part_filename) => {
                 let entry_path = entry
                     .zip_entry_path
                     .as_deref()
                     .unwrap_or(&entry.logical_path);
-                verify_zip_entry_name(entry_path)?;
-                if !part_paths.contains_key(part_filename) {
-                    return Err(AppError::BadRequest(format!(
-                        "Backup v4 file '{}' references unknown split ZIP part '{}'.",
-                        entry.logical_path, part_filename
-                    )));
-                }
                 let part_entries = declared_by_part
                     .entry(part_filename.to_owned())
                     .or_default();
@@ -1482,44 +1397,13 @@ fn verify_split_zip_files(
     Ok((verified_files, allowed_files))
 }
 
-/// Verifies the saved backup metadata, declared files, and content integrity.
-pub(super) fn verify_saved_backup(
-    root_dir: &Path,
-    expected_scopes: &[BackupScope],
-) -> Result<VerifiedBackup> {
-    verify_saved_backup_inner(root_dir, expected_scopes, true)
-}
-
-/// Validate payloads before publishing a newly created backup as verified.
-pub(super) fn verify_backup_candidate(
-    root_dir: &Path,
-    scope: BackupScope,
-) -> Result<VerifiedBackup> {
-    verify_saved_backup_inner(root_dir, &[scope], false)
-}
-
-#[expect(
-    clippy::too_many_lines,
-    reason = "one manifest verification boundary validates the complete saved backup"
-)]
-fn verify_saved_backup_inner(
-    root_dir: &Path,
-    expected_scopes: &[BackupScope],
+/// Validate saved-format metadata and split-part filesystem metadata without opening payloads.
+pub(super) fn validate_saved_backup_metadata(
+    layout: &SavedBackupLayout,
+    metadata: &BackupMetadata,
+    manifest: &BackupManifest,
     require_published: bool,
-) -> Result<VerifiedBackup> {
-    crate::utils::fs_security::assert_dir_no_symlink(root_dir).map_err(|error| {
-        AppError::BadRequest(format!(
-            "Saved Backup v4 root {} is unsafe: {error}",
-            root_dir.display()
-        ))
-    })?;
-
-    let layout = detect_saved_backup_layout(root_dir).ok_or_else(|| {
-        AppError::BadRequest("Saved Backup v4 folder metadata is missing.".into())
-    })?;
-    let metadata = load_metadata(&layout.metadata_path)?;
-    let manifest = load_manifest(&layout.manifest_path)?;
-
+) -> Result<i64> {
     if metadata.format != BACKUP_V4_FORMAT || manifest.format != BACKUP_V4_FORMAT {
         return Err(AppError::BadRequest(
             "Saved backup does not use RustChan Backup v4 metadata.".into(),
@@ -1541,14 +1425,6 @@ fn verify_saved_backup_inner(
         return Err(AppError::BadRequest(format!(
             "Saved backup {} has mismatched scope metadata.",
             layout.backup_ref
-        )));
-    }
-    if !expected_scopes.contains(&manifest.scope) {
-        return Err(AppError::BadRequest(format!(
-            "Saved backup {} has scope {}, expected {}.",
-            layout.backup_ref,
-            scope_label(manifest.scope),
-            expected_scope_label(expected_scopes)
         )));
     }
     if metadata.storage_mode != manifest.storage_mode {
@@ -1618,7 +1494,15 @@ fn verify_saved_backup_inner(
             layout.backup_ref
         )));
     }
-    validate_backup_id_matches_parts(&manifest)?;
+
+    validate_saved_inventory_metadata(layout, manifest)?;
+    Ok(completed_at.0)
+}
+
+fn validate_saved_inventory_metadata(
+    layout: &SavedBackupLayout,
+    manifest: &BackupManifest,
+) -> Result<()> {
     if manifest.storage_mode == BackupStorageMode::Directory && !manifest.parts.is_empty() {
         return Err(AppError::BadRequest(format!(
             "Saved backup {} is directory mode but contains split ZIP metadata.",
@@ -1632,25 +1516,160 @@ fn verify_saved_backup_inner(
         )));
     }
 
+    let part_filenames =
+        validate_split_part_metadata(&layout.root_dir, &layout.backup_ref, manifest)?;
+    let mut declared_logical_paths = HashSet::new();
+    for entry in &manifest.files {
+        if !declared_logical_paths.insert(entry.logical_path.as_str()) {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {} contains duplicate logical path '{}'.",
+                layout.backup_ref, entry.logical_path
+            )));
+        }
+        validate_logical_path(&entry.logical_path)?;
+        if manifest.storage_mode == BackupStorageMode::Directory
+            && (entry.zip_part.is_some() || entry.zip_entry_path.is_some())
+        {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {} directory-mode file '{}' contains split ZIP metadata.",
+                layout.backup_ref, entry.logical_path
+            )));
+        }
+        if let Some(part_filename) = entry.zip_part.as_deref() {
+            if !part_filenames.contains(part_filename) {
+                return Err(AppError::BadRequest(format!(
+                    "Backup v4 file '{}' references unknown split ZIP part '{}'.",
+                    entry.logical_path, part_filename
+                )));
+            }
+            verify_zip_entry_name(
+                entry
+                    .zip_entry_path
+                    .as_deref()
+                    .unwrap_or(&entry.logical_path),
+            )?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_split_part_metadata<'a>(
+    root_dir: &Path,
+    layout_ref: &str,
+    manifest: &'a BackupManifest,
+) -> Result<HashSet<&'a str>> {
+    let mut part_indexes = HashSet::new();
+    let mut part_filenames = HashSet::new();
+    let expected_total = u32::try_from(manifest.parts.len()).unwrap_or(u32::MAX);
+    for part in &manifest.parts {
+        if part.backup_id != manifest.backup_id {
+            return Err(AppError::BadRequest(format!(
+                "Backup v4 part {} belongs to backup_id {}, expected {}.",
+                part.filename, part.backup_id, manifest.backup_id
+            )));
+        }
+        if !part_filenames.insert(part.filename.as_str()) {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {layout_ref} contains duplicate split ZIP part filename '{}'.",
+                part.filename
+            )));
+        }
+        if !part_indexes.insert(part.part_index) {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {layout_ref} contains duplicate split ZIP part index {}.",
+                part.part_index
+            )));
+        }
+        if part.part_index == 0 || part.part_index > expected_total {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {layout_ref} has split ZIP part index {} outside 1..={expected_total}.",
+                part.part_index
+            )));
+        }
+        if part.total_parts != expected_total {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {layout_ref} has inconsistent split ZIP total_parts metadata."
+            )));
+        }
+        let filename_index = parse_split_part_index(&part.filename)?;
+        if filename_index != part.part_index {
+            return Err(AppError::BadRequest(format!(
+                "Saved backup {layout_ref} split ZIP filename '{}' does not match part index {}.",
+                part.filename, part.part_index
+            )));
+        }
+        let part_path = verify_split_part_path(root_dir, &part.filename)?;
+        let metadata = std::fs::metadata(&part_path).map_err(|error| {
+            AppError::Internal(anyhow::anyhow!(
+                "Inspect split ZIP part {}: {error}",
+                part_path.display()
+            ))
+        })?;
+        if metadata.len() != part.size {
+            return Err(AppError::BadRequest(format!(
+                "Backup v4 split part '{}' size mismatch.",
+                part.filename
+            )));
+        }
+    }
+    Ok(part_filenames)
+}
+
+/// Verifies the saved backup metadata, declared files, and content integrity.
+pub(super) fn verify_saved_backup(
+    root_dir: &Path,
+    expected_scopes: &[BackupScope],
+) -> Result<VerifiedBackup> {
+    verify_saved_backup_inner(root_dir, expected_scopes, true)
+}
+
+/// Validate payloads before publishing a newly created backup as verified.
+pub(super) fn verify_backup_candidate(
+    root_dir: &Path,
+    scope: BackupScope,
+) -> Result<VerifiedBackup> {
+    verify_saved_backup_inner(root_dir, &[scope], false)
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "one manifest verification boundary validates the complete saved backup"
+)]
+fn verify_saved_backup_inner(
+    root_dir: &Path,
+    expected_scopes: &[BackupScope],
+    require_published: bool,
+) -> Result<VerifiedBackup> {
+    crate::utils::fs_security::assert_dir_no_symlink(root_dir).map_err(|error| {
+        AppError::BadRequest(format!(
+            "Saved Backup v4 root {} is unsafe: {error}",
+            root_dir.display()
+        ))
+    })?;
+
+    let layout = detect_saved_backup_layout(root_dir).ok_or_else(|| {
+        AppError::BadRequest("Saved Backup v4 folder metadata is missing.".into())
+    })?;
+    let metadata = load_metadata(&layout.metadata_path)?;
+    let manifest = load_manifest(&layout.manifest_path)?;
+
+    let completed_at =
+        validate_saved_backup_metadata(&layout, &metadata, &manifest, require_published)?;
+    if !expected_scopes.contains(&manifest.scope) {
+        return Err(AppError::BadRequest(format!(
+            "Saved backup {} has scope {}, expected {}.",
+            layout.backup_ref,
+            scope_label(manifest.scope),
+            expected_scope_label(expected_scopes)
+        )));
+    }
+
     let (verified_files, split_part_allowed_files) =
         if manifest.storage_mode == BackupStorageMode::SplitZip {
             verify_split_zip_files(root_dir, &manifest, &layout.backup_ref)?
         } else {
-            let mut declared_logical_paths = HashSet::new();
             let mut verified_files = HashMap::new();
             for entry in &manifest.files {
-                if !declared_logical_paths.insert(entry.logical_path.clone()) {
-                    return Err(AppError::BadRequest(format!(
-                        "Saved backup {} contains duplicate logical path '{}'.",
-                        layout.backup_ref, entry.logical_path
-                    )));
-                }
-                if entry.zip_part.is_some() || entry.zip_entry_path.is_some() {
-                    return Err(AppError::BadRequest(format!(
-                        "Saved backup {} directory-mode file '{}' contains split ZIP metadata.",
-                        layout.backup_ref, entry.logical_path
-                    )));
-                }
                 let verified = verify_root_declared_file(
                     root_dir,
                     &entry.logical_path,
@@ -1969,7 +1988,7 @@ fn verify_saved_backup_inner(
     Ok(VerifiedBackup {
         metadata,
         manifest,
-        completed_at: completed_at.0,
+        completed_at,
         db_snapshot,
         site_favicon_files,
         site_banner_files,

@@ -51,19 +51,17 @@ fn validate_board_restore_media_metadata(
                 "Board backup contains an oversized post body.".into(),
             ));
         }
-        if let Some(file_path) = post.file_path.as_deref() {
-            safety::validate_restored_media_path_for_board(
-                file_path,
-                board_short,
-                "Board backup post file_path",
-            )?;
-        }
-        if let Some(thumb_path) = post.thumb_path.as_deref() {
-            safety::validate_restored_media_path_for_board(
-                thumb_path,
-                board_short,
-                "Board backup post thumb_path",
-            )?;
+        for (label, path) in [
+            ("Board backup post file_path", post.file_path.as_deref()),
+            ("Board backup post thumb_path", post.thumb_path.as_deref()),
+            (
+                "Board backup post audio_file_path",
+                post.audio_file_path.as_deref(),
+            ),
+        ] {
+            if let Some(path) = path {
+                safety::validate_restored_media_path_for_board(path, board_short, label)?;
+            }
         }
     }
 
@@ -394,19 +392,22 @@ where
     validate_board_short_name(&board_short)?;
     validate_board_restore_media_metadata(&manifest)?;
     validate_board_backup_access_settings(&mut manifest)?;
-    let mut workspace = BoardRestoreWorkspace::prepare(upload_dir, &board_short)?;
-    extract_uploads(&workspace.staged_upload_root)?;
-
     let existing_id: Option<i64> = conn
         .query_row(
             "SELECT id FROM boards WHERE short_name = ?1",
             params![board_short],
             |row| row.get(0),
         )
-        .ok();
+        .optional()
+        .map_err(|error| {
+            map_board_restore_sqlite_error(restore_label, &board_short, "Look up board", &error)
+        })?;
     if existing_id.is_some() {
         run_restore_db_quick_check(conn, restore_label, &board_short)?;
     }
+    let mut workspace = BoardRestoreWorkspace::prepare(upload_dir, &board_short)?;
+    extract_uploads(&workspace.staged_upload_root)?;
+
     let paths = super::restore_full::prepare_full_restore_temp_paths(
         &uuid::Uuid::new_v4().simple().to_string(),
     )?;
@@ -527,6 +528,23 @@ where
             )
             .map_err(|error| AppError::Internal(anyhow::anyhow!("Insert board: {error}")))?
         };
+        // An absent limit keeps the existing value, or the schema default on a new board.
+        conn.execute(
+            "UPDATE boards SET max_image_size = COALESCE(?1, max_image_size),
+                    max_video_size = COALESCE(?2, max_video_size),
+                    max_audio_size = COALESCE(?3, max_audio_size),
+                    max_pdf_size = COALESCE(?4, max_pdf_size)
+             WHERE id = ?5 AND (?1 IS NOT NULL OR ?2 IS NOT NULL OR ?3 IS NOT NULL OR ?4 IS NOT NULL)",
+            params![
+                manifest.board.max_image_size,
+                manifest.board.max_video_size,
+                manifest.board.max_audio_size,
+                manifest.board.max_pdf_size,
+                live_board_id,
+            ],
+        )
+        .map_err(|error| AppError::Internal(anyhow::anyhow!("Restore board upload limits: {error}")))
+        .map(|_completed_value| ())?;
         for banner in &manifest.banners {
             banner::validate_banner_storage_key(&banner.storage_key).map_err(|error| {
                 AppError::BadRequest(format!(
@@ -640,8 +658,9 @@ where
                     "INSERT INTO posts (id, thread_id, board_id, name, tripcode, subject,
                      body, body_html, ip_hash, file_path, file_name, file_size,
                      thumb_path, mime_type, media_type, created_at, deletion_token, is_op,
-                     media_processing_state, media_processing_error)
-                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)
+                     media_processing_state, media_processing_error, audio_file_path,
+                     audio_file_name, audio_file_size, audio_mime_type, edited_at)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)
                      RETURNING id",
                     params![
                         post.id,
@@ -662,8 +681,13 @@ where
                         post.created_at,
                         post.deletion_token,
                         i64::from(post.is_op),
-                        post.media_processing_state,
+                        post.media_processing_state.as_deref().unwrap_or_default(),
                         post.media_processing_error,
+                        post.audio_file_path,
+                        post.audio_file_name,
+                        post.audio_file_size,
+                        post.audio_mime_type,
+                        post.edited_at,
                     ],
                 )
             } else {
@@ -672,8 +696,9 @@ where
                     "INSERT INTO posts (thread_id, board_id, name, tripcode, subject,
                      body, body_html, ip_hash, file_path, file_name, file_size,
                      thumb_path, mime_type, media_type, created_at, deletion_token, is_op,
-                     media_processing_state, media_processing_error)
-                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19)
+                     media_processing_state, media_processing_error, audio_file_path,
+                     audio_file_name, audio_file_size, audio_mime_type, edited_at)
+                     VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24)
                      RETURNING id",
                     params![
                         new_thread_id,
@@ -693,8 +718,13 @@ where
                         post.created_at,
                         post.deletion_token,
                         i64::from(post.is_op),
-                        post.media_processing_state,
+                        post.media_processing_state.as_deref().unwrap_or_default(),
                         post.media_processing_error,
+                        post.audio_file_path,
+                        post.audio_file_name,
+                        post.audio_file_size,
+                        post.audio_mime_type,
+                        post.edited_at,
                     ],
                 )
             }

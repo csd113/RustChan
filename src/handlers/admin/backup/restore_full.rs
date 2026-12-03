@@ -647,24 +647,25 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
     drop(std::fs::remove_file(&temp_db));
     drop(std::fs::remove_file(&db_snapshot));
 
+    if let Err(error) = refresh_live_site_state_from_db(live_conn) {
+        tracing::warn!(
+            target: "admin",
+            %error,
+            "Full restore completed but in-memory site state refresh failed"
+        );
+    }
+
     let fresh_sid = new_session_id();
     let expires_at =
         restored_session_expiry(jiff::Timestamp::now().as_second(), CONFIG.session_duration)?;
 
     match db::create_session(live_conn, &fresh_sid, admin_id, expires_at) {
         Ok(()) => {
-            tracing::info!(target: "admin", admin_id = admin_id, "{completion_log}");
-            if let Err(error) = refresh_live_site_state_from_db(live_conn) {
-                tracing::warn!(
-                    target: "admin",
-                    %error,
-                    "Full restore completed but in-memory site state refresh failed"
-                );
-            }
+            tracing::info!(target: "admin", admin_id, "{completion_log}");
             Ok(fresh_sid)
         }
         Err(error) => {
-            warn!("{session_warning_log}: could not create session: {error}");
+            warn!("{session_warning_log} committed, but could not create session: {error}");
             Ok(String::new())
         }
     }
