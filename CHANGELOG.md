@@ -5,9 +5,24 @@ upgrade, use [setup](SETUP.md), [backups](docs/backups.md), and
 [software updates](docs/software-updates.md). Unreleased entries describe the
 working branch and are not part of the latest published download.
 
-## Unreleased
+## RustChan 1.8.1
 
-- Fixed periodic 503 responses when filesystem recovery had no work to do.
+- Fixed periodic “503 Service Unavailable” responses when background file recovery
+  had nothing to do. Recovery can still briefly pause new requests to finish
+  pending work safely.
+- Kept User Preferences in the bottom-right corner, including on catalog pages,
+  so the control stays in the same place as you browse.
+- Updated the built-in Tor client to Arti 2.9.0 and adopted its upstream SQLite
+  support. Tor settings and defaults are unchanged.
+- Updated the SQLite bindings and connection pool, along with the SHA-2 and
+  Curve25519 libraries. Moved the code to Rust 2024 without changing the minimum
+  supported Rust version.
+
+### Before you upgrade
+
+Stop RustChan, back up the complete data directory and the old executable,
+then replace only the executable and keep the same data path. See the
+[upgrade guide](https://github.com/csd113/RustChan/blob/main/docs/software-updates.md).
 
 ## RustChan 1.8.0
 
