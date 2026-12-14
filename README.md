@@ -78,10 +78,8 @@ administrator account you just created to change the site name, add boards, or
 manage posts.
 
 If the app starts without asking for an account, open
-**<http://localhost:8080/setup>**. On a fresh site, choose **Local/testing → load
-defaults**, enter the site name, administrator details, and first board, then
-select **review setup** and **finish setup**. This page closes once an
-administrator exists. See [first-run help](SETUP.md#finish-setup) if you get stuck.
+**<http://localhost:8080/setup>** and follow the [browser setup steps](SETUP.md#finish-setup).
+Choose **Local/testing** before filling in the form.
 
 ### 4. Keep your data
 

@@ -7,6 +7,10 @@ working branch and are not part of the latest published download.
 
 ## Unreleased
 
+- Post numbers in board previews and search results open the right page of
+  replies. Quotes work even when the post is off the page and JavaScript is off.
+- Browser setup loads a preset in one step. Review shows who can read and
+  post on the first board and whether CAPTCHA is on.
 - Fixed periodic 503 responses when filesystem recovery had no work to do.
 - Board restores preserve secondary audio, post edit times, and upload limits.
   Full restores refresh live site metadata even when administrators need to sign in again.

@@ -1,8 +1,14 @@
 //! Page templates for thread-level views and individual posts.
 
+#[cfg(test)]
+#[path = "tests/post_links.rs"]
+mod post_links;
+
 use crate::models::{Board, Post, Thread};
 use crate::utils::{
-    files::format_file_size, redirect::encode_query_component, sanitize::escape_html,
+    files::format_file_size,
+    redirect::{encode_query_component, thread_post_url},
+    sanitize::escape_html,
 };
 use sha2::{Digest as _, Sha256};
 use std::collections::{BTreeMap, HashSet};
@@ -111,7 +117,7 @@ fn render_post_preview(
     csrf_token: &str,
     thread_op_id: Option<i64>,
 ) -> String {
-    render_post(
+    render_linked_post(
         post,
         board_short,
         csrf_token,
@@ -129,7 +135,6 @@ fn render_post_preview(
             thread_op_id,
             video_audio_muted: false,
         },
-        SELF_ACTION_WINDOW_SECS,
     )
 }
 
@@ -161,7 +166,7 @@ pub fn edit_post_page(
             r#"<div class="page-box self-action-page">
 <div class="board-thread-header">/{board}/ — edit post No.{pid}</div>
 <p class="self-action-page-note">{hint}</p>
-<p><a href="/{board}/thread/{tid}#p{pid}">back to the thread</a></p>
+<p><a href="{destination}">back to the thread</a></p>
 <div class="self-action-preview">
 {preview}
 </div>
@@ -172,13 +177,18 @@ pub fn edit_post_page(
         <td><textarea name="body" aria-label="edit post body" rows="8" maxlength="4096" required>{body_text}</textarea></td></tr>
     <tr><td></td>
         <td><button type="submit">save edit</button>
-            <a class="edit-btn" href="/{board}/thread/{tid}#p{pid}">cancel</a></td></tr>
+            <a class="edit-btn" href="{destination}">cancel</a></td></tr>
   </table>
 </form>
 </div>"#,
             board = escape_html(&board.short_name),
             pid = post.id,
-            tid = thread.id,
+            destination = escape_html(&thread_post_url(
+                &board.short_name,
+                thread.id,
+                post.id,
+                None
+            )),
             hint = SELF_ACTION_WINDOW_HINT,
             preview = render_post_preview(post, &board.short_name, csrf_token, thread.op_id),
             csrf = escape_html(csrf_token),
@@ -227,7 +237,7 @@ pub fn delete_post_page(
             r#"<div class="page-box self-action-page">
 <div class="board-thread-header">/{board}/ — delete post No.{pid}</div>
 <p class="self-action-page-note">{hint}</p>
-<p><a href="/{board}/thread/{tid}#p{pid}">back to the thread</a></p>
+<p><a href="{destination}">back to the thread</a></p>
 <div class="self-action-preview">
 {preview}
 </div>
@@ -235,12 +245,17 @@ pub fn delete_post_page(
   <input type="hidden" name="_csrf" value="{csrf}">
   <p class="self-action-confirm">delete this post permanently?</p>
   <button type="submit" class="del-btn">delete post</button>
-  <a class="edit-btn" href="/{board}/thread/{tid}#p{pid}">cancel</a>
+  <a class="edit-btn" href="{destination}">cancel</a>
 </form>
 </div>"#,
             board = escape_html(&board.short_name),
             pid = post.id,
-            tid = thread.id,
+            destination = escape_html(&thread_post_url(
+                &board.short_name,
+                thread.id,
+                post.id,
+                None
+            )),
             hint = SELF_ACTION_WINDOW_HINT,
             preview = render_post_preview(post, &board.short_name, csrf_token, thread.op_id),
             csrf = escape_html(csrf_token),
@@ -1089,7 +1104,7 @@ fn effective_media_type(post: &Post) -> crate::models::MediaType {
 enum PostLinkContext {
     /// Keeps fragment links and the inline reply action.
     Inline,
-    /// Opens a complete thread from a partial set of search results.
+    /// Opens the post in its thread from a standalone preview.
     Thread,
 }
 
@@ -1100,33 +1115,19 @@ pub fn render_post(
     board_short: &str,
     csrf_token: &str,
     opts: RenderPostOpts,
-    edit_window_secs: i64,
+    _edit_window_secs: i64,
 ) -> String {
-    render_post_with_context(
-        post,
-        board_short,
-        csrf_token,
-        opts,
-        edit_window_secs,
-        PostLinkContext::Inline,
-    )
+    render_post_with_context(post, board_short, csrf_token, opts, PostLinkContext::Inline)
 }
 
-/// Renders a search result with links back to the complete thread context.
-pub(super) fn render_search_post(
+/// Render a post outside the thread, where there is no inline reply form.
+pub(crate) fn render_linked_post(
     post: &Post,
     board_short: &str,
     csrf_token: &str,
     opts: RenderPostOpts,
 ) -> String {
-    render_post_with_context(
-        post,
-        board_short,
-        csrf_token,
-        opts,
-        0,
-        PostLinkContext::Thread,
-    )
+    render_post_with_context(post, board_short, csrf_token, opts, PostLinkContext::Thread)
 }
 
 /// Renders a single post as HTML in its current navigation context.
@@ -1150,7 +1151,6 @@ fn render_post_with_context(
     board_short: &str,
     csrf_token: &str,
     opts: RenderPostOpts,
-    _edit_window_secs: i64,
     link_context: PostLinkContext,
 ) -> String {
     let RenderPostOpts {
@@ -1234,10 +1234,8 @@ fn render_post_with_context(
             post.id, post.id
         ),
         PostLinkContext::Thread => format!(
-            r#"href="/{}/thread/{}#p{}""#,
-            escape_html(board_short),
-            post.thread_id,
-            post.id
+            r#"href="{}""#,
+            escape_html(&thread_post_url(board_short, post.thread_id, post.id, None))
         ),
     };
     let mut html = format!(
@@ -1570,7 +1568,7 @@ fn render_post_with_context(
     let body_html = annotate_op_quotelinks(&body_html, thread_op_id);
     let body_html = match link_context {
         PostLinkContext::Inline => body_html,
-        // Only the sanitizer generates these fragment links. Search results
+        // Only the sanitizer generates these fragment links. Standalone posts
         // may omit the target, so resolve it through the board's post route.
         PostLinkContext::Thread => body_html
             .replace(

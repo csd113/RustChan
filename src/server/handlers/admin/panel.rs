@@ -529,7 +529,9 @@ fn post_url_for_job(conn: &rusqlite::Connection, post_id: i64) -> Option<String>
         |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
     )
     .ok()
-    .map(|(board_short, thread_id)| format!("/{board_short}/thread/{thread_id}#p{post_id}"))
+    .map(|(board_short, thread_id)| {
+        crate::utils::redirect::thread_post_url(&board_short, thread_id, post_id, None)
+    })
 }
 
 fn background_job_display_name(job_type: &str) -> &str {

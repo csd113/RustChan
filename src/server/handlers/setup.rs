@@ -3,6 +3,7 @@ use crate::{
     db,
     error::{AppError, Result},
     middleware::AppState,
+    models::BoardAccessMode,
     templates,
     utils::{crypto, sanitize::escape_html},
 };
@@ -23,8 +24,9 @@ const MIB: u64 = 1024 * 1024;
 /// MiB i64 used by this handler.
 const MIB_I64: i64 = 1024 * 1024;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SetupPreset {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(in crate::server) enum SetupPreset {
     Public,
     Private,
     Local,
@@ -43,86 +45,17 @@ impl SetupPreset {
     #[must_use]
     pub(crate) const fn label(self) -> &'static str {
         match self {
-            Self::Public => "Public instance",
-            Self::Private => "Private instance",
+            Self::Public => "Public board",
+            Self::Private => "Private board",
             Self::Local => "Local/testing",
         }
     }
-}
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "preset defaults mirror independent setup toggles shown in the form"
-)]
-struct PresetDefaults {
-    pub site_name: &'static str,
-    pub board_slug: &'static str,
-    pub board_name: &'static str,
-    pub board_description: &'static str,
-    pub board_visibility: &'static str,
-    pub allow_uploads: bool,
-    pub allow_video: bool,
-    pub allow_audio: bool,
-    pub allow_pdf: bool,
-    pub allow_captcha: bool,
-    pub post_cooldown_secs: i64,
-    pub hide_nsfw_default: bool,
-}
-
-#[must_use]
-const fn preset_defaults(preset: SetupPreset) -> PresetDefaults {
-    match preset {
-        SetupPreset::Public => PresetDefaults {
-            site_name: "RustChan",
-            board_slug: "b",
-            board_name: "Random",
-            board_description: "General discussion",
-            board_visibility: "public",
-            allow_uploads: true,
-            allow_video: true,
-            allow_audio: false,
-            allow_pdf: false,
-            allow_captcha: true,
-            post_cooldown_secs: 10,
-            hide_nsfw_default: false,
-        },
-        SetupPreset::Private => PresetDefaults {
-            site_name: "Private RustChan",
-            board_slug: "home",
-            board_name: "Home",
-            board_description: "Private board",
-            board_visibility: "view_password",
-            allow_uploads: true,
-            allow_video: false,
-            allow_audio: false,
-            allow_pdf: false,
-            allow_captcha: false,
-            post_cooldown_secs: 0,
-            hide_nsfw_default: true,
-        },
-        SetupPreset::Local => PresetDefaults {
-            site_name: "Local RustChan",
-            board_slug: "test",
-            board_name: "Testing",
-            board_description: "Local testing board",
-            board_visibility: "public",
-            allow_uploads: true,
-            allow_video: true,
-            allow_audio: true,
-            allow_pdf: true,
-            allow_captcha: false,
-            post_cooldown_secs: 0,
-            hide_nsfw_default: false,
-        },
-    }
-}
-
-fn parse_preset(value: &str) -> SetupPreset {
-    match value.trim() {
-        "private" => SetupPreset::Private,
-        "local" => SetupPreset::Local,
-        _ => SetupPreset::Public,
+    const fn cooldown_seconds(self) -> i64 {
+        match self {
+            Self::Public => 10,
+            Self::Private | Self::Local => 0,
+        }
     }
 }
 
@@ -131,7 +64,7 @@ pub(in crate::server) struct SetupWizardForm {
     #[serde(rename = "_csrf")]
     pub csrf: Option<String>,
     pub edit_setup: Option<String>,
-    pub preset: String,
+    pub preset: SetupPreset,
     pub site_name: String,
     pub site_subtitle: Option<String>,
     pub default_theme: Option<String>,
@@ -148,7 +81,7 @@ pub(in crate::server) struct SetupWizardForm {
     pub board_name: String,
     pub board_description: Option<String>,
     pub board_nsfw: Option<String>,
-    pub board_visibility: Option<String>,
+    pub board_visibility: BoardAccessMode,
     pub board_password: Option<String>,
     pub board_password_confirm: Option<String>,
     pub board_password_token: Option<String>,
@@ -183,7 +116,6 @@ pub(in crate::server) struct SetupWizardForm {
     reason = "parsed setup data carries independent persisted toggles from the review form"
 )]
 struct ParsedSetup {
-    pub preset: SetupPreset,
     pub site_name: String,
     pub site_subtitle: String,
     pub default_theme: String,
@@ -193,7 +125,7 @@ struct ParsedSetup {
     pub board_name: String,
     pub board_description: String,
     pub board_nsfw: bool,
-    pub board_visibility: String,
+    pub board_visibility: BoardAccessMode,
     pub board_password: Option<String>,
     pub allow_uploads: bool,
     pub allow_video: bool,
@@ -208,7 +140,6 @@ struct ParsedSetup {
     pub audio_limit_bytes: i64,
     pub pdf_limit_bytes: i64,
     pub allow_captcha: bool,
-    pub captcha_type: String,
     pub post_cooldown_secs: i64,
     pub homepage_new_thread_badges_enabled: bool,
     pub homepage_new_reply_badges_enabled: bool,
@@ -397,8 +328,6 @@ fn parse_setup_form_inner(
     board_secret_available: bool,
 ) -> std::result::Result<ParsedSetup, Vec<String>> {
     let mut errors = Vec::new();
-    let preset = parse_preset(&form.preset);
-    let defaults = preset_defaults(preset);
     let site_name = form.site_name.trim().chars().take(64).collect::<String>();
     if site_name.is_empty() {
         errors.push("Site name is required.".to_owned());
@@ -439,27 +368,12 @@ fn parse_setup_form_inner(
     if board_name.is_empty() {
         errors.push("Board name is required.".to_owned());
     }
-    let board_visibility = match form
-        .board_visibility
-        .as_deref()
-        .unwrap_or(defaults.board_visibility)
-    {
-        "public" | "view_password" | "post_password" => form
-            .board_visibility
-            .clone()
-            .unwrap_or_else(|| defaults.board_visibility.to_owned()),
-        _ => {
-            errors.push("Board visibility mode is invalid.".to_owned());
-            "public".to_owned()
-        }
-    };
     if !checkbox(form.allow_posting.as_deref()) {
         errors.push("Read-only boards are not supported by setup. Use password-required posting to restrict who can post.".to_owned());
     }
-    let board_password = (board_visibility != "public")
-        .then(|| form.board_password.clone())
-        .flatten();
-    if board_visibility != "public" && !board_secret_available {
+    let protected = form.board_visibility.is_password_protected();
+    let board_password = protected.then(|| form.board_password.clone()).flatten();
+    if protected && !board_secret_available {
         let password = board_password.as_deref().unwrap_or_default();
         let confirmation = form.board_password_confirm.as_deref().unwrap_or_default();
         if password != confirmation || !(12..=256).contains(&password.chars().count()) {
@@ -487,7 +401,7 @@ fn parse_setup_form_inner(
         .post_cooldown_secs
         .as_deref()
         .and_then(|value| value.trim().parse::<i64>().ok())
-        .unwrap_or(defaults.post_cooldown_secs)
+        .unwrap_or_else(|| form.preset.cooldown_seconds())
         .clamp(0, 3600);
     let backup_retention = form
         .backup_retention
@@ -496,7 +410,6 @@ fn parse_setup_form_inner(
         .unwrap_or(1)
         .clamp(1, 1000);
     Ok(ParsedSetup {
-        preset,
         site_name,
         site_subtitle: trimmed_limited(form.site_subtitle.as_deref(), 128),
         default_theme: form
@@ -511,7 +424,7 @@ fn parse_setup_form_inner(
         board_name,
         board_description: trimmed_limited(form.board_description.as_deref(), 256),
         board_nsfw: checkbox(form.board_nsfw.as_deref()),
-        board_visibility,
+        board_visibility: form.board_visibility,
         board_password,
         allow_uploads: checkbox(form.allow_uploads.as_deref()),
         allow_video: checkbox(form.allow_video.as_deref()),
@@ -525,13 +438,7 @@ fn parse_setup_form_inner(
         video_limit_bytes: video_limit_bytes.unwrap_or(50 * MIB_I64),
         audio_limit_bytes: audio_limit_bytes.unwrap_or(150 * MIB_I64),
         pdf_limit_bytes: pdf_limit_bytes.unwrap_or(8 * MIB_I64),
-        allow_captcha: checkbox(form.allow_captcha.as_deref()),
-        captcha_type: form
-            .captcha_type
-            .as_deref()
-            .filter(|value| matches!(*value, "builtin" | "disabled"))
-            .unwrap_or("builtin")
-            .to_owned(),
+        allow_captcha: form.captcha_enabled(),
         post_cooldown_secs,
         homepage_new_thread_badges_enabled: checkbox(
             form.homepage_new_thread_badges_enabled.as_deref(),
@@ -649,8 +556,7 @@ pub(in crate::server) async fn setup_get(
     let (setup_state, _is_admin) = load_setup_state(&state, admin_session_id(&jar)).await?;
     let current_theme = crate::handlers::board::current_theme_from_jar(&jar);
     let (jar, csrf) = ensure_setup_csrf(jar, &headers, secure_context);
-    let form =
-        SetupWizardForm::defaults_for(parse_preset(query.preset.as_deref().unwrap_or("public")));
+    let form = SetupWizardForm::defaults_for(query.preset.unwrap_or(SetupPreset::Public));
     let body = setup_form_page(
         &csrf,
         setup_state,
@@ -665,7 +571,7 @@ pub(in crate::server) async fn setup_get(
 
 #[derive(Deserialize)]
 pub(in crate::server) struct SetupQuery {
-    preset: Option<String>,
+    preset: Option<SetupPreset>,
 }
 
 pub(in crate::server) async fn setup_review(
@@ -813,7 +719,7 @@ pub(in crate::server) async fn setup_finish(
                     .map(crypto::hash_password)
                     .transpose()?
             };
-            let board_password_hash = if parsed.board_visibility == "public" {
+            let board_password_hash = if parsed.board_visibility == BoardAccessMode::Public {
                 String::new()
             } else {
                 pending_board_hash.map_or_else(
@@ -877,10 +783,10 @@ pub(in crate::server) async fn setup_finish(
                     i32::from(parsed.allow_self_delete),
                     i32::from(parsed.allow_archive),
                     i32::from(parsed.allow_video_embeds),
-                    i32::from(parsed.allow_captcha && parsed.captcha_type == "builtin"),
+                    i32::from(parsed.allow_captcha),
                     parsed.post_cooldown_secs,
                     parsed.default_theme,
-                    parsed.board_visibility,
+                    parsed.board_visibility.as_str(),
                     board_id,
                     board_password_hash,
                 ],
@@ -1061,14 +967,25 @@ pub(in crate::server) async fn admin_close_setup(
 }
 
 impl SetupWizardForm {
+    /// Older forms had a second control that could disable the built-in CAPTCHA.
+    fn captcha_enabled(&self) -> bool {
+        checkbox(self.allow_captcha.as_deref()) && self.captcha_type.as_deref() != Some("disabled")
+    }
+
     #[must_use]
     fn defaults_for(preset: SetupPreset) -> Self {
-        let defaults = preset_defaults(preset);
+        let (site_name, board_slug, board_name, description) = match preset {
+            SetupPreset::Public => ("RustChan", "b", "Random", "General discussion"),
+            SetupPreset::Private => ("Private RustChan", "home", "Home", "Private board"),
+            SetupPreset::Local => ("Local RustChan", "test", "Testing", "Local testing board"),
+        };
+        let private = preset == SetupPreset::Private;
+        let local = preset == SetupPreset::Local;
         Self {
             csrf: None,
             edit_setup: None,
-            preset: preset.as_str().to_owned(),
-            site_name: defaults.site_name.to_owned(),
+            preset,
+            site_name: site_name.to_owned(),
             site_subtitle: Some("select board to proceed".to_owned()),
             default_theme: Some(crate::theme::HARD_DEFAULT_THEME.to_owned()),
             admin_username: Some("admin".to_owned()),
@@ -1080,19 +997,23 @@ impl SetupWizardForm {
             public_url: None,
             https_cookies: None,
             behind_proxy: None,
-            board_slug: defaults.board_slug.to_owned(),
-            board_name: defaults.board_name.to_owned(),
-            board_description: Some(defaults.board_description.to_owned()),
+            board_slug: board_slug.to_owned(),
+            board_name: board_name.to_owned(),
+            board_description: Some(description.to_owned()),
             board_nsfw: None,
-            board_visibility: Some(defaults.board_visibility.to_owned()),
+            board_visibility: if private {
+                BoardAccessMode::ViewPassword
+            } else {
+                BoardAccessMode::Public
+            },
             board_password: None,
             board_password_confirm: None,
             board_password_token: None,
             allow_posting: Some("1".to_owned()),
-            allow_uploads: defaults.allow_uploads.then(|| "1".to_owned()),
-            allow_video: defaults.allow_video.then(|| "1".to_owned()),
-            allow_audio: defaults.allow_audio.then(|| "1".to_owned()),
-            allow_pdf: defaults.allow_pdf.then(|| "1".to_owned()),
+            allow_uploads: Some("1".to_owned()),
+            allow_video: (!private).then(|| "1".to_owned()),
+            allow_audio: local.then(|| "1".to_owned()),
+            allow_pdf: local.then(|| "1".to_owned()),
             allow_video_embeds: Some("1".to_owned()),
             allow_thread_editing: Some("1".to_owned()),
             allow_self_delete: Some("1".to_owned()),
@@ -1101,13 +1022,13 @@ impl SetupWizardForm {
             video_limit_mib: "50".to_owned(),
             audio_limit_mib: "150".to_owned(),
             pdf_limit_mib: "8".to_owned(),
-            allow_captcha: defaults.allow_captcha.then(|| "1".to_owned()),
+            allow_captcha: (preset == SetupPreset::Public).then(|| "1".to_owned()),
             captcha_type: Some("builtin".to_owned()),
-            post_cooldown_secs: Some(defaults.post_cooldown_secs.to_string()),
+            post_cooldown_secs: Some(preset.cooldown_seconds().to_string()),
             homepage_new_thread_badges_enabled: Some("1".to_owned()),
             homepage_new_reply_badges_enabled: Some("1".to_owned()),
             thread_new_reply_badges_enabled: Some("1".to_owned()),
-            hide_nsfw_default: defaults.hide_nsfw_default.then(|| "1".to_owned()),
+            hide_nsfw_default: private.then(|| "1".to_owned()),
             auto_backup_enabled: None,
             backup_retention: Some("1".to_owned()),
             include_tor_keys_in_backups: None,
@@ -1197,15 +1118,14 @@ fn setup_form_page(
     let body = format!(
         r#"<main class="setup-wizard">
 <div class="setup-head">
-<p class="setup-eyebrow">First-run configuration</p>
 <h1>RustChan setup</h1>
-<p>Configure the instance before opening it to users. Review is a separate step, and every control works without JavaScript.</p>
 </div>
 {alerts}
 <form class="setup-form" method="POST" action="/setup/review">
 <input type="hidden" name="_csrf" value="{csrf}">
 <section class="setup-section setup-section-wide" aria-labelledby="setup-step-1">
-<div class="setup-section-head"><span class="setup-step">Step 1</span><h2 id="setup-step-1">Instance mode</h2><p>Choose a safe starting point. You can still adjust every setting below.</p></div>
+<div class="setup-section-head"><span class="setup-step">Step 1</span><h2 id="setup-step-1">Starting settings</h2><p>Choose a preset first. Loading another resets the form.</p></div>
+<input type="hidden" name="preset" value="{preset}">
 <div class="setup-choice-row">{preset_options}</div>
 </section>
 <section class="setup-section" aria-labelledby="setup-step-2">
@@ -1231,7 +1151,7 @@ fn setup_form_page(
 <label><span>Slug</span><input name="board_slug" value="{board_slug}" maxlength="8" required aria-describedby="setup-board-slug-help"></label>
 <label><span>Name</span><input name="board_name" value="{board_name}" maxlength="64" required></label>
 <label><span>Description</span><input name="board_description" value="{board_description}" maxlength="256"></label>
-<label><span>Visibility</span><select name="board_visibility">{visibility_options}</select></label>
+<label><span>Board access</span><select name="board_visibility">{visibility_options}</select></label>
 <label><span>Board password</span><input type="password" name="board_password" autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="setup-board-password-help"></label>
 <label><span>Confirm board password</span><input type="password" name="board_password_confirm" autocomplete="new-password" minlength="12" maxlength="256" aria-describedby="setup-board-password-help"></label>
 <p class="setup-field-help" id="setup-board-password-help">Required for password-protected boards. Use a separate password to share with board visitors; do not share your administrator password. Leave both fields blank for a public board.</p>
@@ -1260,7 +1180,7 @@ fn setup_form_page(
 <div class="setup-section-head"><span class="setup-step">Step 7</span><h2 id="setup-step-7">Anti-spam and privacy</h2><p>Choose initial abuse controls and visitor-facing activity defaults.</p></div>
 <div class="setup-grid">
 <label class="setup-check"><input type="checkbox" name="allow_captcha" value="1"{allow_captcha}> Enable CAPTCHA on default board</label>
-<label><span>CAPTCHA type</span><select name="captcha_type"><option value="builtin">Built-in</option><option value="disabled"{captcha_disabled}>Disabled</option></select></label>
+<input type="hidden" name="captcha_type" value="builtin">
 <label><span>Posting cooldown (seconds)</span><input type="number" name="post_cooldown_secs" value="{post_cooldown_secs}" min="0" max="3600"></label>
 <label class="setup-check"><input type="checkbox" name="homepage_new_thread_badges_enabled" value="1"{homepage_new_thread_badges_enabled}> Homepage new-thread badges</label>
 <label class="setup-check"><input type="checkbox" name="homepage_new_reply_badges_enabled" value="1"{homepage_new_reply_badges_enabled}> Homepage new-reply badges</label>
@@ -1283,7 +1203,8 @@ fn setup_form_page(
 </main>"#,
         alerts = alerts,
         csrf = escape_html(&csrf.action),
-        preset_options = preset_options(&form.preset),
+        preset = form.preset.as_str(),
+        preset_options = preset_options(form.preset),
         site_name = escape_html(&form.site_name),
         site_subtitle = escape_html(form.site_subtitle.as_deref().unwrap_or_default()),
         default_theme = escape_html(
@@ -1300,8 +1221,7 @@ fn setup_form_page(
         board_slug = escape_html(&form.board_slug),
         board_name = escape_html(&form.board_name),
         board_description = escape_html(form.board_description.as_deref().unwrap_or_default()),
-        visibility_options =
-            visibility_options(form.board_visibility.as_deref().unwrap_or("public")),
+        visibility_options = visibility_options(form.board_visibility),
         board_nsfw = checked(form.board_nsfw.as_deref()),
         allow_thread_editing = checked(form.allow_thread_editing.as_deref()),
         allow_self_delete = checked(form.allow_self_delete.as_deref()),
@@ -1319,9 +1239,8 @@ fn setup_form_page(
         video_limit_mib = escape_html(&form.video_limit_mib),
         audio_limit_mib = escape_html(&form.audio_limit_mib),
         pdf_limit_mib = escape_html(&form.pdf_limit_mib),
-        allow_captcha = checked(form.allow_captcha.as_deref()),
-        captcha_disabled = if form.captcha_type.as_deref() == Some("disabled") {
-            " selected"
+        allow_captcha = if form.captcha_enabled() {
+            " checked"
         } else {
             ""
         },
@@ -1373,10 +1292,11 @@ fn setup_review_page(
 <section class="setup-section setup-review-card" aria-labelledby="setup-review-heading">
 <div class="setup-section-head"><span class="setup-step">Review</span><h2 id="setup-review-heading">Configuration summary</h2><p>Use “edit settings” to keep this draft and make corrections. For your protection, you will need to re-enter any required passwords.</p></div>
 <dl class="setup-review-list">
-<dt>Preset</dt><dd>{preset}</dd>
 <dt>Site</dt><dd>{site}</dd>
 <dt>Admin</dt><dd>{admin}</dd>
 <dt>Board</dt><dd>/{slug}/ - {board}</dd>
+<dt>Board access</dt><dd>{access}</dd>
+<dt>CAPTCHA</dt><dd>{captcha}</dd>
 <dt>Uploads</dt><dd>image {image} MiB, video {video} MiB, audio {audio} MiB, PDF {pdf} MiB</dd>
 <dt>Network</dt><dd>Tor {tor}; HTTPS cookies {https_cookies}; proxy {proxy}</dd>
 <dt>Backups</dt><dd>{backup}</dd>
@@ -1388,7 +1308,8 @@ fn setup_review_page(
 </form>
 </section>
 </main>"#,
-        preset = parsed.preset.label(),
+        access = visibility_label(parsed.board_visibility),
+        captcha = if parsed.allow_captcha { "On" } else { "Off" },
         site = escape_html(&parsed.site_name),
         admin = admin_line,
         slug = escape_html(&parsed.board_slug),
@@ -1436,7 +1357,7 @@ fn setup_review_page(
     )
 }
 
-fn preset_options(selected: &str) -> String {
+fn preset_options(selected: SetupPreset) -> String {
     let mut out = String::new();
     for preset in [
         SetupPreset::Public,
@@ -1444,42 +1365,50 @@ fn preset_options(selected: &str) -> String {
         SetupPreset::Local,
     ] {
         let description = match preset {
-            SetupPreset::Public => "Public posting defaults with Tor available.",
-            SetupPreset::Private => "Restricted board visibility and conservative access.",
+            SetupPreset::Public => "Anyone can read and post. CAPTCHA is on.",
+            SetupPreset::Private => "Visitors need a password to read and post.",
             SetupPreset::Local => {
-                "Board defaults for local evaluation. This does not change where RustChan listens."
+                "Public test board. For local use, start on localhost with Tor off."
             }
+        };
+        let label = preset.label();
+        let choice = if selected == preset {
+            format!("<strong>{label} · Loaded</strong>")
+        } else {
+            format!(
+                r#"<a href="/setup?preset={}" aria-label="Load {label} defaults">{label}</a>"#,
+                preset.as_str()
+            )
         };
         templates::append_html(
             &mut out,
-            format_args!(
-                r#"<div class="setup-preset"><label><input type="radio" name="preset" value="{value}"{checked}> <span>{label}</span></label><p>{description}</p><a href="/setup?preset={value}" aria-label="Load {label} defaults">load defaults</a></div>"#,
-                value = preset.as_str(),
-                checked = if selected == preset.as_str() {
-                    " checked"
-                } else {
-                    ""
-                },
-                label = preset.label(),
-                description = description,
-            ),
+            format_args!(r#"<div class="setup-preset">{choice}<p>{description}</p></div>"#),
         );
     }
     out
 }
 
-fn visibility_options(selected: &str) -> String {
+const fn visibility_label(mode: BoardAccessMode) -> &'static str {
+    match mode {
+        BoardAccessMode::Public => "Public",
+        BoardAccessMode::ViewPassword => "Password required to read and post",
+        BoardAccessMode::PostPassword => "Public to read, password required to post",
+    }
+}
+
+fn visibility_options(selected: BoardAccessMode) -> String {
     let mut out = String::new();
-    for (value, label) in [
-        ("public", "Public"),
-        ("view_password", "Require password to view"),
-        ("post_password", "Require password to post"),
+    for mode in [
+        BoardAccessMode::Public,
+        BoardAccessMode::ViewPassword,
+        BoardAccessMode::PostPassword,
     ] {
         templates::append_html(
             &mut out,
             format_args!(
-                r#"<option value="{value}"{selected_attr}>{label}</option>"#,
-                selected_attr = if selected == value { " selected" } else { "" },
+                r#"<option value="{mode}"{selected_attr}>{label}</option>"#,
+                selected_attr = if selected == mode { " selected" } else { "" },
+                label = visibility_label(mode),
             ),
         );
     }
@@ -1535,10 +1464,7 @@ fn hidden_form_fields(csrf: &str, form: &SetupWizardForm) -> String {
             "board_description",
             form.board_description.as_deref().unwrap_or_default(),
         ),
-        (
-            "board_visibility",
-            form.board_visibility.as_deref().unwrap_or("public"),
-        ),
+        ("board_visibility", form.board_visibility.as_str()),
         ("image_limit_mib", form.image_limit_mib.as_str()),
         ("video_limit_mib", form.video_limit_mib.as_str()),
         ("audio_limit_mib", form.audio_limit_mib.as_str()),

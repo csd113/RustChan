@@ -337,8 +337,6 @@ fn apply_pdf_embed_headers(headers: &mut HeaderMap) {
 //
 // Response on success:
 //   { "html": "<div class=\"post …\">…</div>", "thread_id": 42 }
-// The `thread_id` field lets the client update the link's href to the canonical
-// /{board}/thread/{thread_id}#p{post_id} URL after the first hover.
 //
 // Response on failure: 404 { "error": "not found" }
 
@@ -374,7 +372,7 @@ pub(in crate::server) async fn api_post_preview(
                 None => Ok(None),
                 Some(p) => {
                     let thread_id = p.thread_id;
-                    let html = templates::render_post(
+                    let html = templates::thread::render_linked_post(
                         &p,
                         &board_short,
                         "",
@@ -392,7 +390,6 @@ pub(in crate::server) async fn api_post_preview(
                             thread_op_id: None,
                             video_audio_muted: user_preferences.video_audio_muted,
                         },
-                        0, // no edit window
                     );
                     Ok(Some((html, thread_id)))
                 }

@@ -494,9 +494,14 @@ pub fn admin_ip_history_page(
             None => "",
         };
         let thread_link = format!(
-            r#"<a class="quotelink crosslink" href="/{board}/thread/{tid}#p{pid}" data-crossboard="{board}" data-pid="{pid}" title="hover to preview">/{board}/ No.{pid}</a>"#,
+            r#"<a class="quotelink crosslink" href="{url}" data-crossboard="{board}" data-pid="{pid}" title="hover to preview">/{board}/ No.{pid}</a>"#,
             board = escape_html(board_short),
-            tid = post.thread_id,
+            url = escape_html(&crate::utils::redirect::thread_post_url(
+                board_short,
+                post.thread_id,
+                post.id,
+                None
+            )),
             pid = post.id,
         );
         let op_badge = if post.is_op {

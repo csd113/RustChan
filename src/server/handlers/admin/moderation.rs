@@ -210,7 +210,7 @@ pub(in crate::server) async fn admin_ban_and_delete(
                 tracing::warn!(target: "admin", post_id = post.id, %error, "ban-delete committed; file cleanup remains pending");
             }
             tracing::info!(target: "admin", post_id = post.id, board = %board_short, "Ban and delete");
-            Ok(if post.is_op { format!("/{board_short}") } else { format!("/{board_short}/thread/{}#p{}", post.thread_id, post.id) })
+            Ok(if post.is_op { format!("/{board_short}") } else { format!("/{board_short}/thread/{}", post.thread_id) })
         }
     }).await.map_err(|error| AppError::Internal(anyhow::anyhow!(error)))??;
     Ok(Redirect::to(&redirect).into_response())

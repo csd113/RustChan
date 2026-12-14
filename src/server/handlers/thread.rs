@@ -35,7 +35,6 @@ type ThreadViewLoadResult = (
     bool,
     bool,
     bool,
-    bool,
     Option<(i64, i64)>,
 );
 
@@ -47,7 +46,7 @@ type ThreadViewLoadResult = (
 pub(in crate::server) async fn view_thread(
     State(state): State<AppState>,
     Path((board_short, thread_id)): Path<(String, i64)>,
-    Query(params): Query<ThreadPageQuery>,
+    Query(mut params): Query<ThreadPageQuery>,
     crate::middleware::ClientIp(client_ip): crate::middleware::ClientIp,
     jar: CookieJar,
     req_headers: HeaderMap,
@@ -62,16 +61,8 @@ pub(in crate::server) async fn view_thread(
             "Thread cursors must be positive post IDs.".into(),
         ));
     }
-    // The largest SQLite ID is already in the latest window; it cannot have
-    // an exclusive successor cursor. Preserve post focus at that boundary.
-    let cursor = if let Some(id) = params.post {
-        id.checked_add(1).map(db::ReplyWindowCursor::Before)
-    } else {
-        params
-            .before
-            .map(db::ReplyWindowCursor::Before)
-            .or_else(|| params.after.map(db::ReplyWindowCursor::After))
-    };
+    let reported = params.reported.take();
+    let reported_post = params.post;
     let current_theme = crate::handlers::board::current_theme_from_jar(&jar);
     let user_preferences = crate::handlers::board::user_preferences_from_jar(&jar);
     let (jar, csrf) = ensure_csrf_for_request(jar, &req_headers, peer);
@@ -113,16 +104,15 @@ pub(in crate::server) async fn view_thread(
         let pool = state.db.clone();
         move || -> Result<ThreadViewLoadResult> {
             let conn = pool.get()?;
-            let page_data = render::load_thread_page_data_window(
+            let page_data = render::load_thread_page_data(
                 &conn,
                 board,
                 thread_id,
                 &identity_key,
                 &CONFIG.cookie_secret,
                 is_admin,
-                cursor,
+                &params,
             )?;
-            let effective_is_admin = page_data.is_admin;
             let thread_badges_enabled = db::get_thread_new_reply_badges_enabled(&conn);
             let homepage_thread_badges_enabled = db::get_homepage_new_thread_badges_enabled(&conn);
             let homepage_reply_badges_enabled = db::get_homepage_new_reply_badges_enabled(&conn);
@@ -130,7 +120,6 @@ pub(in crate::server) async fn view_thread(
             Ok((
                 render::thread_page_etag_signature(&page_data),
                 page_data,
-                effective_is_admin,
                 thread_badges_enabled,
                 homepage_thread_badges_enabled,
                 homepage_reply_badges_enabled,
@@ -148,7 +137,6 @@ pub(in crate::server) async fn view_thread(
     let (
         thread_sig,
         mut page_data,
-        _is_admin,
         thread_badges_enabled,
         homepage_thread_badges_enabled,
         homepage_reply_badges_enabled,
@@ -229,7 +217,7 @@ pub(in crate::server) async fn view_thread(
         .unwrap_or("");
     let activity_markers_enabled =
         thread_badges_enabled || homepage_thread_badges_enabled || homepage_reply_badges_enabled;
-    if client_etag == etag && !activity_markers_enabled && params.reported.is_none() {
+    if client_etag == etag && !activity_markers_enabled && reported.is_none() {
         // StatusCode::NOT_MODIFIED and Body::empty() are always valid; this
         // builder call is infallible in practice.
         let mut resp = axum::http::Response::builder()
@@ -250,12 +238,12 @@ pub(in crate::server) async fn view_thread(
         return Ok((jar, resp).into_response());
     }
 
-    let success = match params.reported.as_deref() {
+    let success = match reported.as_deref() {
         Some("1") => Some("Report submitted. Thank you."),
         Some("duplicate") => Some("A matching report is already open. Thank you."),
         _ => None,
     }
-    .map(|message| (message, params.post));
+    .map(|message| (message, reported_post));
     // HTML assembly is CPU work on already-owned data; keep it off the async workers.
     let html = crate::middleware::data_access::spawn_blocking(move || {
         render::render_thread_page(&render::ThreadPageInput {
@@ -485,6 +473,7 @@ pub(in crate::server) async fn post_reply(
                     &identity_key_err,
                     &CONFIG.cookie_secret,
                     is_admin,
+                    &ThreadPageQuery::default(),
                 )?;
                 let admin_csrf_for_error = if page_data.is_admin {
                     admin_session_err.as_deref().map(|session_id| {
@@ -882,7 +871,7 @@ pub(in crate::server) async fn edit_post_post(
             }
 
             tracing::info!(target: "board", post_id = post_id, board = %board.short_name, "Post edited");
-            Ok(format!("/{}/thread/{}#p{post_id}", board.short_name, post.thread_id))
+            Ok(crate::utils::redirect::thread_post_url(&board.short_name, post.thread_id, post_id, None))
         }
     })
     .await

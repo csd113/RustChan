@@ -20,9 +20,8 @@ docker run -d --name rustchan --restart unless-stopped --stop-timeout 90 \
   ghcr.io/csd113/rustchan:latest
 ```
 
-Open <http://localhost:8080/setup> on the same computer. Choose **Local/testing →
-load defaults**, enter your site name, administrator details, and first board,
-then select **review setup** and **finish setup**. Visit <http://localhost:8080>
+Open <http://localhost:8080/setup> on the same computer and follow the
+[browser setup steps](../SETUP.md#finish-setup). Visit <http://localhost:8080>
 for the site and <http://localhost:8080/admin> to manage it.
 
 The port mapping above allows local access only. The `rustchan-data` volume stores

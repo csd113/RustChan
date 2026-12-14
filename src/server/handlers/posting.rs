@@ -79,9 +79,11 @@ fn existing_submission_result(
 ) -> Result<SubmitPostResult> {
     let stored_post = db::get_post(conn, existing.post_id)?
         .ok_or_else(|| AppError::NotFound("Existing post submission target not found.".into()))?;
-    let redirect_url = format!(
-        "/{board_short}/thread/{}#p{}",
-        existing.thread_id, existing.post_id
+    let redirect_url = crate::utils::redirect::thread_post_url(
+        &board_short,
+        existing.thread_id,
+        existing.post_id,
+        None,
     );
     // Policy-driven pruning intentionally retains media references and receipts.
     // It must not be mistaken for an attachment that never finished publishing.
@@ -519,7 +521,7 @@ pub(super) fn submit_post(
         .as_ref()
         .filter(|upload| upload.processing_pending)
         .map(|_upload| board.short_name.as_str());
-    let (post_id, thread_id, redirect_url, prune_board_id, created_at) = match mode {
+    let (post_id, thread_id, prune_board_id, created_at) = match mode {
         SubmitPostMode::NewThread {
             subject,
             poll_question,
@@ -609,13 +611,7 @@ pub(super) fn submit_post(
                     return Err(post_creation_error(error));
                 }
             };
-            (
-                post_id,
-                thread_id,
-                format!("/{}/thread/{thread_id}#p{post_id}", board.short_name),
-                Some(board.id),
-                created_at,
-            )
+            (post_id, thread_id, Some(board.id), created_at)
         }
         SubmitPostMode::Reply {
             thread_id: _,
@@ -671,16 +667,12 @@ pub(super) fn submit_post(
                     return Err(post_creation_error(error));
                 }
             };
-            (
-                post_id,
-                thread_id,
-                format!("/{}/thread/{thread_id}#p{post_id}", board.short_name),
-                None,
-                created_at,
-            )
+            (post_id, thread_id, None, created_at)
         }
     };
 
+    let redirect_url =
+        crate::utils::redirect::thread_post_url(&board.short_name, thread_id, post_id, None);
     finalize_pending_uploads(pool, &upload_dir, &uploads, &redirect_url)?;
     enqueue_spam_check(job_queue, post_id, &ip_hash, body_text.len());
     if (prune_board_id.is_some() || pending_media_board.is_some())

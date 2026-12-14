@@ -3735,7 +3735,7 @@ function clampPopupToViewport(anchor, popup) {
   };
 })();
 
-// Remote previews for cross-board and out-of-window quotes.
+// Preview on hover. The native link resolves the post even without a preview.
 (function () {
   var _cbCache = {};
   var _cbInFlight = {};
@@ -3755,10 +3755,6 @@ function clampPopupToViewport(anchor, popup) {
     if (!popup) return;
     popup.dataset.previewKey = key;
     if (_cbCache[key]) {
-      if (!_cbCache[key].thread_id) {
-        link.classList.add('missing-post-ref');
-        link.title = 'post not found';
-      }
       renderRemotePreview(popup, _cbCache[key]);
       popup.style.display = 'block';
       positionCbPopup(link, popup);
@@ -3775,13 +3771,8 @@ function clampPopupToViewport(anchor, popup) {
       .then(function (data) {
         link.classList.remove('missing-post-ref');
         link.removeAttribute('title');
-        _cbCache[key] = { html: data.html || '', thread_id: data.thread_id || 0 };
+        _cbCache[key] = data;
         delete _cbInFlight[key];
-        if (_cbCache[key].thread_id) {
-          var directHref = '/' + board + '/thread/' + _cbCache[key].thread_id + '?post=' + pid + '#p' + pid;
-          document.querySelectorAll('a.crosslink[data-crossboard="' + board + '"][data-pid="' + pid + '"]')
-            .forEach(function (a) { a.href = directHref; });
-        }
         if (popup.style.display !== 'none' && popup.dataset.previewKey === key) {
           renderRemotePreview(popup, _cbCache[key]);
           positionCbPopup(link, popup);
@@ -3794,7 +3785,6 @@ function clampPopupToViewport(anchor, popup) {
           (missing ? 'Post not found' : 'Preview unavailable. Click the link to retry.') + '</div>';
         // A failed connection or permission check is not a missing post.
         if (missing) {
-          _cbCache[key] = { html: errorHtml, thread_id: 0 };
           link.classList.add('missing-post-ref');
           link.title = 'post not found';
         }
@@ -3837,46 +3827,6 @@ function clampPopupToViewport(anchor, popup) {
       link.addEventListener('mouseleave', function () {
         if (!isRemote()) return;
         _cbHideTimer = setTimeout(function () { if (popup) popup.style.display = 'none'; }, 120);
-      });
-      link.addEventListener('click', function (e) {
-        if (!isRemote() || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
-        e.preventDefault();
-        var key = board + ':' + pid;
-        function navigate(threadId) {
-          window.location.href = '/' + board + '/thread/' + threadId + '?post=' + pid + '#p' + pid;
-        }
-        function showCbError(missing) {
-          var cbPopup = getCbPopup();
-          if (!cbPopup) return;
-          cbPopup.dataset.previewKey = key;
-          link.classList.toggle('missing-post-ref', missing);
-          if (missing) link.setAttribute('title', 'post not found');
-          else link.removeAttribute('title');
-          cbPopup.innerHTML =
-            '<div class="missing-post-notice">' +
-            '<span class="missing-post-icon">&#x2715;</span> ' +
-            '<strong>' + (crossBoard ? '&gt;&gt;&gt;/' + board + '/' : '&gt;&gt;') + pid + '</strong> — ' +
-            (missing ? 'post not found<span class="missing-post-sub">it may have been deleted</span>' :
-              'could not load post<span class="missing-post-sub">try the link again</span>') +
-            '</div>';
-          cbPopup.style.display = 'block';
-          positionCbPopup(link, cbPopup);
-          setTimeout(function () { if (cbPopup) cbPopup.style.display = 'none'; }, 3000);
-        }
-        if (_cbCache[key] && _cbCache[key].thread_id) { navigate(_cbCache[key].thread_id); return; }
-        if (_cbCache[key] && !_cbCache[key].thread_id) { showCbError(true); return; }
-        fetch('/api/post/' + board + '/' + pid, { credentials: 'same-origin' })
-          .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
-          .then(function (data) {
-            if (data.thread_id) {
-              navigate(data.thread_id);
-            } else {
-              showCbError(true);
-            }
-          })
-          .catch(function (error) {
-            showCbError(error === 404 || error === 410);
-          });
       });
     });
   }

@@ -102,6 +102,13 @@ pub fn get_posts_for_thread(conn: &rusqlite::Connection, thread_id: i64) -> Resu
     Ok(posts)
 }
 
+#[cfg(test)]
+#[path = "tests/post_windows.rs"]
+mod post_windows;
+
+/// Number of replies per page, counted from the newest reply.
+const REPLY_LIMIT: u16 = 200;
+
 /// Boundary for a reply page. Both directions exclude the boundary reply.
 #[derive(Clone, Copy, Debug)]
 pub enum ReplyWindowCursor {
@@ -109,6 +116,36 @@ pub enum ReplyWindowCursor {
     Before(i64),
     /// Load the replies immediately after this ID.
     After(i64),
+}
+
+impl ReplyWindowCursor {
+    /// A permalink uses the same pages as Older and Newer, even with gaps in post IDs.
+    /// The opening post is visible on every page.
+    ///
+    /// # Errors
+    /// Returns an error if the page boundary cannot be read from the database.
+    pub fn for_post(
+        conn: &rusqlite::Connection,
+        thread: &crate::models::Thread,
+        post_id: i64,
+    ) -> Result<Option<Self>> {
+        if thread.op_id == Some(post_id) || thread.reply_count <= i64::from(REPLY_LIMIT) {
+            return Ok(None);
+        }
+        // The newer replies on this same page come first. Skip them to find
+        // the first reply of the next page, or no boundary for the live page.
+        conn.prepare_cached(
+            "WITH newer AS (
+                SELECT id FROM posts WHERE thread_id = ?1 AND is_op = 0 AND id > ?2
+             )
+             SELECT id FROM newer ORDER BY id
+             LIMIT 1 OFFSET (SELECT COUNT(*) % ?3 FROM newer)",
+        )?
+        .query_row(params![thread.id, post_id, REPLY_LIMIT], |row| row.get(0))
+        .optional()
+        .map(|boundary| boundary.map(Self::Before))
+        .map_err(Into::into)
+    }
 }
 
 /// Load the latest replies or those before a cursor, with a cursor for older replies.
@@ -141,7 +178,6 @@ fn read_thread_post_window(
     thread_id: i64,
     cursor: Option<ReplyWindowCursor>,
 ) -> Result<(Vec<Post>, Option<i64>)> {
-    const REPLY_LIMIT: u16 = 200;
     let (comparison, order, bound, limit) = match cursor {
         Some(ReplyWindowCursor::After(id)) => (">", "ASC", id, REPLY_LIMIT),
         Some(ReplyWindowCursor::Before(id)) => {
