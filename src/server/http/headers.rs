@@ -8,7 +8,7 @@ use axum::{
 use std::net::{IpAddr, SocketAddr};
 
 /// Maximum aggregate request-header bytes accepted by the service boundary.
-pub(super) const HTTP_MAX_HEADER_BYTES: usize = 64 * 1024;
+pub(in crate::server) const HTTP_MAX_HEADER_BYTES: usize = 64 * 1024;
 /// Maximum bytes accepted in one request-header value.
 pub(super) const HTTP_MAX_HEADER_VALUE_BYTES: usize = 32 * 1024;
 /// Maximum request-target bytes, before query decoding or diagnostic logging.

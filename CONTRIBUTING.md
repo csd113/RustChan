@@ -116,6 +116,8 @@ HTTP 200 after upgrade and restart; it never inherits the baseline exception.
 
 ## Code and data changes
 
+See [runtime ownership](docs/runtime.md) for the CLI, library and server boundaries.
+
 The workspace lint tables in [Cargo.toml](Cargo.toml) define Rust/Clippy policy;
 unsafe Rust is forbidden. New workspace packages inherit it with
 `[lints] workspace = true`. Keep lint exceptions narrow with a reason at the

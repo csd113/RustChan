@@ -32,7 +32,7 @@ fn log_http_failure(
 }
 
 /// Build the complete application router around shared state and transport mode.
-pub(super) fn build_router(state: AppState, direct_https: bool) -> Router {
+pub(in crate::server) fn build_router(state: AppState, direct_https: bool) -> Router {
     let behind_proxy = crate::config::CONFIG.behind_proxy;
 
     Router::new()

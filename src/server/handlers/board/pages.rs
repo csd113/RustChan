@@ -173,7 +173,7 @@ pub(in crate::server) async fn index(
 
     // Read the onion address from AppState (populated by the Arti task on startup).
     let onion_address: Option<String> = if CONFIG.enable_tor_support {
-        state.onion_address.read().await.clone()
+        state.status.onion_address.read().await.clone()
     } else {
         None
     };

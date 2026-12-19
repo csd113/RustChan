@@ -127,7 +127,7 @@ impl Sampler {
     pub(in crate::server) fn new(started: Instant) -> Self {
         Self {
             started,
-            previous_requests: crate::server::REQUEST_COUNT.load(Ordering::Relaxed),
+            previous_requests: crate::server::status::REQUEST_COUNT.load(Ordering::Relaxed),
             previous_tick: Instant::now(),
             database: ChanStats::default(),
             operator: super::telemetry::OperatorSnapshot::default(),
@@ -154,16 +154,16 @@ impl Sampler {
             .duration_since(self.previous_tick)
             .as_secs_f64()
             .max(0.001);
-        let req_count = crate::server::REQUEST_COUNT.load(Ordering::Relaxed);
+        let req_count = crate::server::status::REQUEST_COUNT.load(Ordering::Relaxed);
         let request_delta = req_count.saturating_sub(self.previous_requests);
         let rps = request_delta as f64 / elapsed_secs;
         self.previous_requests = req_count;
         self.previous_tick = now;
 
-        let in_flight = crate::server::IN_FLIGHT.load(Ordering::Relaxed);
-        let active_uploads = crate::server::ACTIVE_UPLOADS.load(Ordering::Relaxed);
+        let in_flight = crate::server::status::IN_FLIGHT.load(Ordering::Relaxed);
+        let active_uploads = crate::server::status::ACTIVE_UPLOADS.load(Ordering::Relaxed);
         let active_ffmpeg_videos = job_queue.active_video_count();
-        let online = crate::server::ACTIVE_IPS.len();
+        let online = crate::server::status::ACTIVE_IPS.len();
 
         // An isolated, read-only connection never occupies the application pool.
         // SQLite VM work has a 200 ms budget shared by all queries in this sample.
@@ -216,7 +216,7 @@ impl Sampler {
             rps,
             in_flight,
             online,
-            runtime_ready: app.runtime_ready.load(Ordering::Acquire),
+            runtime_ready: app.status.is_ready(),
             recovery_blocked: app.data_access.is_blocked(),
             tor: crate::detect::tor_status(),
             history: self.history.clone(),

@@ -436,12 +436,12 @@ impl Drop for MaintenanceGuard {
 )]
 #[expect(
     clippy::partial_pub_fields,
-    reason = "the public runtime services remain available to embedders; the internal upload gate is restricted to trusted request handling"
+    reason = "the request gates are restricted to application code alongside shared runtime services"
 )]
 /// Shared runtime services and capability state used by request handlers.
 pub(crate) struct AppState {
-    /// Admit normal HTTP work only after initialization.
-    pub runtime_ready: Arc<AtomicBool>,
+    /// Startup admission and onion service state.
+    pub status: crate::server::status::ServiceStatus,
     /// Database connection pool.
     pub db: crate::db::DbPool,
     /// Whether the `FFmpeg` executable is available.
@@ -480,6 +480,4 @@ pub(crate) struct AppState {
     pub(crate) search_work_gate: super::WorkGate,
     /// State of database maintenance jobs.
     pub db_maintenance_jobs: DbMaintenanceJobs,
-    /// Current Tor onion address, when onion service is enabled.
-    pub onion_address: Arc<tokio::sync::RwLock<Option<String>>>,
 }

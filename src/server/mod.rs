@@ -13,15 +13,18 @@ mod console;
     )
 )]
 pub(crate) mod handlers;
-/// Application routing and listener runtime.
+/// Application routing and request policy.
 mod http;
+/// Listener, worker and shutdown ownership.
+mod runtime;
+/// Service readiness and traffic counters.
+pub(crate) mod status;
 
 pub use console::{
     capabilities::{Mode as ConsoleMode, configure as configure_console},
     cleanup,
 };
-pub use http::run_server;
-use http::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT};
+pub use runtime::run_server;
 
 use std::path::{Path, PathBuf};
 

@@ -1610,7 +1610,7 @@ pub(in crate::server) async fn admin_panel(
     // Read onion address before entering spawn_blocking — await is not allowed
     // inside the synchronous closure.
     let onion_address_val: Option<String> = if CONFIG.enable_tor_support {
-        state.onion_address.read().await.clone()
+        state.status.onion_address.read().await.clone()
     } else {
         None
     };
