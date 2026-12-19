@@ -19,7 +19,7 @@ use tor_hsservice::{HsId, StreamRequest, config::OnionServiceConfigBuilder, hand
 
 /// Explicit service lifecycle, independent of address and log text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum TorPhase {
+pub(crate) enum TorPhase {
     /// No service task has been started.
     #[default]
     NotStarted,
@@ -50,7 +50,7 @@ pub enum TorPhase {
 impl TorPhase {
     /// Nonsecret label; a published descriptor does not verify client reachability.
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub(crate) const fn label(self) -> &'static str {
         match self {
             Self::NotStarted => "NOT STARTED",
             Self::Disabled => "DISABLED",
@@ -68,7 +68,7 @@ impl TorPhase {
     }
     /// Whether publication/lifecycle observations currently require attention.
     #[must_use]
-    pub const fn needs_attention(self) -> bool {
+    pub(crate) const fn needs_attention(self) -> bool {
         matches!(
             self,
             Self::DegradedIntroduction
@@ -82,7 +82,7 @@ impl TorPhase {
 
 /// Observed onion-service lifecycle; address availability never establishes health.
 #[derive(Clone, Copy, Debug)]
-pub struct TorStatus {
+pub(crate) struct TorStatus {
     /// Arti publication/introduction state, or bootstrap/retry/shutdown phase.
     pub phase: TorPhase,
     /// Next retry time, when the task is in failure backoff.
@@ -114,7 +114,7 @@ static STATUS: parking_lot::Mutex<TorStatus> = parking_lot::Mutex::new(TorStatus
 
 /// Return a cheap snapshot without retaining raw errors or service keys.
 #[must_use]
-pub fn tor_status() -> TorStatus {
+pub(crate) fn tor_status() -> TorStatus {
     *STATUS.lock()
 }
 
@@ -158,11 +158,11 @@ const fn publication_phase(state: tor_hsservice::status::State) -> TorPhase {
 // cooldowns, and bans — one Tor user's actions no longer affect all others.
 // The token is random per-stream so it cannot track users across reconnections.
 /// Active loopback proxy peers mapped to their ephemeral Tor identity token.
-pub static TOR_STREAM_TOKENS: LazyLock<DashMap<SocketAddr, Arc<str>>> = LazyLock::new(DashMap::new);
+static TOR_STREAM_TOKENS: LazyLock<DashMap<SocketAddr, Arc<str>>> = LazyLock::new(DashMap::new);
 
 /// Resolves an eligible loopback peer to its per-stream Tor identity token.
 #[must_use]
-pub fn tor_stream_token_identity(
+pub(crate) fn tor_stream_token_identity(
     peer: Option<SocketAddr>,
     enable_tor_support: bool,
 ) -> Option<String> {
@@ -196,7 +196,7 @@ impl Drop for TokenGuard {
 ///
 /// The cancellation token stops both the retry loop and backoff sleep so Tor
 /// circuits can close during graceful shutdown.
-pub fn detect_tor(
+pub(crate) fn detect_tor(
     enable_tor_support: bool,
     bind_port: u16,
     data_dir: &Path,

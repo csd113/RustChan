@@ -10,7 +10,7 @@ const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 
 /// One measured request interval.
 #[derive(Clone, Debug)]
-pub struct TrafficSample {
+pub(in crate::server) struct TrafficSample {
     /// Requests observed in this interval.
     pub requests: u64,
     /// Actual interval duration; refresh delays must not distort rates.
@@ -20,7 +20,7 @@ pub struct TrafficSample {
 impl TrafficSample {
     /// Measured request count for one sparkline interval.
     #[must_use]
-    pub const fn spark_value(&self) -> u64 {
+    pub(in crate::server) const fn spark_value(&self) -> u64 {
         // Integer counts retain exact observations; sparkline heights use
         // requests in the interval rather than fabricated interpolation.
         self.requests
@@ -33,7 +33,7 @@ impl TrafficSample {
     clippy::partial_pub_fields,
     reason = "preserve the existing sample snapshot API while keeping the observation baseline private so rate collection retains monotonic interval bookkeeping"
 )]
-pub struct TrafficHistory {
+pub(in crate::server) struct TrafficHistory {
     /// Oldest-to-newest measured intervals.
     pub samples: VecDeque<TrafficSample>,
     /// Last counter/time pair used as an interval baseline.
@@ -42,7 +42,7 @@ pub struct TrafficHistory {
 
 impl TrafficHistory {
     /// Observe a cumulative counter, ignoring rapid manual refreshes.
-    pub fn observe(&mut self, now: Instant, requests: u64) {
+    pub(in crate::server) fn observe(&mut self, now: Instant, requests: u64) {
         let Some((previous_time, previous_count)) = self.baseline else {
             self.baseline = Some((now, requests));
             return;
@@ -68,7 +68,7 @@ impl TrafficHistory {
         clippy::as_conversions,
         reason = "display rates intentionally convert bounded counter sums to floating point"
     )]
-    pub fn rates(&self) -> (f64, f64) {
+    pub(in crate::server) fn rates(&self) -> (f64, f64) {
         let requests = self
             .samples
             .iter()

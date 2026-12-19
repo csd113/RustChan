@@ -1,64 +1,12 @@
-#![cfg_attr(
-    not(test),
-    expect(
-        clippy::missing_docs_in_private_items,
-        reason = "private items are documented only when comments add rationale beyond their names and types"
-    )
-)]
-
 //! Single-binary `RustChan` entry point.
 
 use clap::Parser as _;
 use std::io::{self, Write as _};
 
-/// Banner validation, storage, selection, and rendering.
-pub mod banner;
-/// HTTP cache-control header helpers.
-pub mod cache;
-/// CAPTCHA challenge generation and validation.
-pub mod captcha;
-/// Runtime configuration and persistent settings.
-pub mod config;
-/// SQLite persistence operations and models.
-pub mod db;
-/// Optional external-tool and in-process Tor detection.
-pub mod detect;
-/// Application error types and HTTP error responses.
-pub mod error;
-/// Favicon validation and storage.
-pub mod favicon;
-/// Browser-facing and administration HTTP handlers.
-pub use server::handlers;
-/// Structured application, dependency, and console logging.
-pub mod logging;
-/// Uploaded-media inspection and conversion.
-pub mod media;
-/// Request middleware and shared application state.
-pub mod middleware;
-/// Shared application data models.
-pub mod models;
-/// Durable filesystem-operation journal and recovery.
-pub mod pending_fs;
-/// Manual settings-restart guidance and graceful shutdown budgets.
-pub mod restart;
-/// HTTP runtime, terminal console, and administration CLI.
-pub mod server;
-/// Server-rendered HTML templates.
-pub mod templates;
-/// Built-in theme metadata.
-pub mod theme;
-/// Custom theme configuration and CSS generation.
-pub mod theme_builder;
-/// TLS certificate loading and acceptor construction used by the server.
-pub mod tls;
-/// Official release version checks and manual download links.
-pub mod updates;
-/// Cryptographic, filesystem, sanitization, and redirect helpers.
-pub mod utils;
-/// Background media and maintenance job processing.
-pub mod workers;
-
-use config::{CONFIG, generate_settings_file_if_missing};
+use chan::{
+    config::{self, CONFIG, generate_settings_file_if_missing},
+    logging, server, updates,
+};
 
 /// Relaunches only when the operator opts in with `CHAN_LAUNCH_TERMINAL=1`.
 /// Redirected service/CLI launches otherwise keep their original streams.
@@ -140,12 +88,13 @@ fn relaunch_in_terminal_if_needed() -> anyhow::Result<bool> {
 // can be tuned via `blocking_threads` in settings.toml or the
 // CHAN_BLOCKING_THREADS environment variable.
 
+/// Prepare process-wide resources and dispatch the selected command.
 fn main() -> anyhow::Result<()> {
     // Parse before terminal attachment, filesystem creation, logging, settings
     // generation, or CONFIG access. Clap handles --help and --version here and
     // exits successfully without mutating runtime state.
     let cli = server::cli::Cli::parse();
-    server::console::capabilities::configure(cli.console, cli.ascii);
+    server::configure_console(cli.console, cli.ascii);
     config::configure_data_dir(cli.data_dir.as_deref())?;
     updates::check_legacy_state()?;
     config::configure_port_override(cli.port)?;
@@ -180,7 +129,7 @@ fn main() -> anyhow::Result<()> {
     }
     generate_settings_file_if_missing();
 
-    logging::init_logging(&log_dir);
+    logging::init_logging(&log_dir, matches!(cli.console, server::ConsoleMode::Plain));
 
     // Install a panic hook that restores the terminal before printing the
     // panic message.  Without this, a panic while the TUI is active leaves

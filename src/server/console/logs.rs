@@ -15,7 +15,7 @@ const LOG_TAIL_BYTES: usize = 256 * 1024;
 
 /// Cached tail of the current application log.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct LogSnapshot {
+pub(in crate::server) struct LogSnapshot {
     /// Monotonic time of the latest successful tail read.
     pub sampled_at: Option<std::time::Instant>,
     /// Source filename, when a main log exists.
@@ -141,7 +141,7 @@ fn log_line_style(line: &str) -> Style {
 
 /// Load the newest main-process log tail for the next frame.
 #[must_use]
-pub fn load_log_snapshot() -> LogSnapshot {
+pub(in crate::server) fn load_log_snapshot() -> LogSnapshot {
     let logs_dir = crate::config::logs_dir();
     let path = match latest_log_file(&logs_dir) {
         Ok(Some(path)) => path,

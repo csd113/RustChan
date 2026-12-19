@@ -6,14 +6,14 @@ use std::net::SocketAddr;
 
 #[derive(Clone, Copy, Debug, Default)]
 /// Transport properties recorded by the server before routing a request.
-pub struct RequestTransport {
+pub(crate) struct RequestTransport {
     /// Whether the server received the request over a direct HTTPS connection.
     pub direct_https: bool,
 }
 
 #[derive(Clone, Copy, Debug, Default)]
 /// Connection metadata used to decide whether cookies require the secure flag.
-pub struct SecureCookieContext {
+pub(crate) struct SecureCookieContext {
     /// Immediate network peer, when connection metadata is available.
     pub peer: Option<SocketAddr>,
     /// Whether the request arrived over a direct HTTPS connection.
@@ -23,7 +23,7 @@ pub struct SecureCookieContext {
 impl SecureCookieContext {
     /// Creates cookie context from the immediate peer and direct transport.
     #[must_use]
-    pub const fn new(peer: Option<SocketAddr>, direct_https: bool) -> Self {
+    pub(crate) const fn new(peer: Option<SocketAddr>, direct_https: bool) -> Self {
         Self { peer, direct_https }
     }
 }

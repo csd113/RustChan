@@ -45,7 +45,7 @@ pub fn snapshot() -> anyhow::Result<ManagementState> {
     let next = super::resolve_file(&content, &Environment::Process)?;
     Ok(ManagementState {
         data_dir: super::super::data_dir().display().to_string(),
-        data_source: if super::super::DATA_DIR_OVERRIDE.get().is_some() {
+        data_source: if super::super::paths::has_data_dir_override() {
             "CLI --data-dir; external service launcher"
         } else {
             "Default binary-relative data root; external service launcher"

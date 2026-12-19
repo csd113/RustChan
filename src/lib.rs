@@ -1,7 +1,7 @@
-//! Shared `RustChan` domain and rendering modules.
+//! `RustChan` domain, persistence, rendering and server services.
 //!
-//! The standalone CLI builds the same source modules in its binary crate while
-//! this library exposes the reusable model, persistence, media, and UI layers.
+//! The CLI configures this library once, then dispatches to the server or an
+//! administration command. Internal services share the same types and statics.
 
 /// Banner validation, storage, selection, and rendering.
 pub mod banner;
@@ -35,3 +35,34 @@ pub mod theme_builder;
 pub mod updates;
 /// Cryptographic, filesystem, sanitization, and redirect helpers.
 pub mod utils;
+
+/// External media tools and the in-process Tor service.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "sibling services need crate visibility, while unreachable_pub forbids public items in this private module"
+)]
+mod detect;
+/// Process and console log sinks.
+pub mod logging;
+/// Request admission and shared application state.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "sibling services need crate visibility, while unreachable_pub forbids public items in this private module"
+)]
+mod middleware;
+/// Server entry point and administration commands.
+pub mod server;
+/// TLS certificate loading and acceptor construction.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "sibling services need crate visibility, while unreachable_pub forbids public items in this private module"
+)]
+mod tls;
+/// Background media and maintenance job processing.
+#[expect(
+    clippy::redundant_pub_crate,
+    reason = "sibling services need crate visibility, while unreachable_pub forbids public items in this private module"
+)]
+mod workers;
+
+use server::handlers;

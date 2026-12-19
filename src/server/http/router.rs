@@ -20,7 +20,7 @@ use super::{
 use routes::{admin_routes, public_routes};
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server::router");
+const LOG_TARGET: &str = "rustchan_cli::server::server::router";
 
 /// Record generic server failures without exposing request query strings.
 fn log_http_failure(

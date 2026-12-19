@@ -1,16 +1,14 @@
 //! Startup detection for optional tools and the in-process Tor service.
 
 mod tor;
-pub use tor::{
-    TOR_STREAM_TOKENS, TorPhase, TorStatus, detect_tor, tor_status, tor_stream_token_identity,
-};
+pub(crate) use tor::{TorPhase, TorStatus, detect_tor, tor_status, tor_stream_token_identity};
 
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Result of probing for a tool at startup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ToolStatus {
+pub(crate) enum ToolStatus {
     /// Tool is ready for use immediately (e.g. ffmpeg).
     Available,
     /// Tool is not available at its configured path.
@@ -19,7 +17,7 @@ pub enum ToolStatus {
 
 /// Availability of the encoders required for `WebM` transcoding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct WebmEncoderStatus {
+pub(crate) struct WebmEncoderStatus {
     /// Whether the `libvpx-vp9` video encoder is available.
     pub vp9: bool,
     /// Whether the `libopus` audio encoder is available.
@@ -31,14 +29,14 @@ pub struct WebmEncoderStatus {
 impl WebmEncoderStatus {
     /// Returns whether both selected encoders and the `WebM` muxer are available.
     #[must_use]
-    pub const fn is_available(self) -> bool {
+    pub(crate) const fn is_available(self) -> bool {
         self.vp9 && self.opus && self.muxer
     }
 }
 
 // ffmpeg
 /// Probes the configured `ffmpeg` executable and reports its status.
-pub fn detect_ffmpeg(require_ffmpeg: bool) -> ToolStatus {
+pub(crate) fn detect_ffmpeg(require_ffmpeg: bool) -> ToolStatus {
     let ok = probe_tool(&crate::config::CONFIG.ffmpeg_path);
 
     if ok {
@@ -73,7 +71,7 @@ pub fn detect_ffmpeg(require_ffmpeg: bool) -> ToolStatus {
 
 /// Reports the built-in pure-Rust PDF preview renderer.
 #[must_use]
-pub fn detect_pdf_thumbnail_renderers() -> Vec<crate::media::thumbnail::PdfRenderer> {
+pub(crate) fn detect_pdf_thumbnail_renderers() -> Vec<crate::media::thumbnail::PdfRenderer> {
     crate::media::thumbnail::detect_pdf_renderers()
 }
 
@@ -110,7 +108,7 @@ fn status_with_timeout(
 }
 
 /// Probe whether the detected ffmpeg has `libvpx-vp9` + `libopus` compiled in.
-pub fn detect_webm_encoder(ffmpeg_ok: bool) -> WebmEncoderStatus {
+pub(crate) fn detect_webm_encoder(ffmpeg_ok: bool) -> WebmEncoderStatus {
     if !ffmpeg_ok {
         return WebmEncoderStatus {
             vp9: false,

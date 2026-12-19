@@ -20,7 +20,7 @@ struct SearchBudget<'a> {
 impl Drop for SearchBudget<'_> {
     fn drop(&mut self) {
         if let Err(error) = self.conn.progress_handler(0, None::<fn() -> bool>) {
-            tracing::error!(%error, "could not clear SQLite search progress handler");
+            crate::logging::core_event!(error, "db::search_budget", %error, "could not clear SQLite search progress handler");
         }
     }
 }

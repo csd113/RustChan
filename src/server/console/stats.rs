@@ -4,7 +4,7 @@ use std::time::{Duration, Instant};
 
 /// Operational values rendered by the console dashboard.
 #[derive(Clone, Debug)]
-pub struct ChanStats {
+pub(in crate::server) struct ChanStats {
     /// Whether the first collection attempt has completed.
     pub is_ready: bool,
     /// Monotonic time of the most recent collection.
@@ -106,7 +106,7 @@ impl Default for ChanStats {
 
 /// Collection baselines and slow-storage cache owned by the sampling task.
 #[derive(Debug)]
-pub struct Sampler {
+pub(in crate::server) struct Sampler {
     /// Server start time, independent of console startup.
     started: Instant,
     /// Previous cumulative request counter.
@@ -124,7 +124,7 @@ pub struct Sampler {
 impl Sampler {
     /// Initialize the sampler from the actual process request counter.
     #[must_use]
-    pub fn new(started: Instant) -> Self {
+    pub(in crate::server) fn new(started: Instant) -> Self {
         Self {
             started,
             previous_requests: crate::server::REQUEST_COUNT.load(Ordering::Relaxed),
@@ -141,7 +141,7 @@ impl Sampler {
         clippy::cast_precision_loss,
         reason = "request-rate display intentionally converts a monotonic counter delta to floating point"
     )]
-    pub fn collect(
+    pub(in crate::server) fn collect(
         &mut self,
         app: &crate::middleware::AppState,
         onion_address: Option<String>,

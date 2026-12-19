@@ -9,7 +9,7 @@ use tracing::Instrument as _;
 use super::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT, ScopedDecrement};
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server::lifecycle");
+const LOG_TARGET: &str = "rustchan_cli::server::server::lifecycle";
 
 /// Response header containing the generated request identifier.
 const REQUEST_ID_HEADER: &str = "x-request-id";

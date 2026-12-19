@@ -127,7 +127,7 @@ fn resolved_client_ip(
 }
 
 /// Extracts the effective client identity from an Axum request.
-pub fn extract_ip(req: &Request) -> String {
+pub(crate) fn extract_ip(req: &Request) -> String {
     let peer = req
         .extensions()
         .get::<ConnectInfo<SocketAddr>>()
@@ -144,7 +144,7 @@ pub fn extract_ip(req: &Request) -> String {
 
 /// Axum extractor for the effective client identity.
 #[derive(Debug)]
-pub struct ClientIp(pub String);
+pub(crate) struct ClientIp(pub String);
 
 impl<S> FromRequestParts<S> for ClientIp
 where

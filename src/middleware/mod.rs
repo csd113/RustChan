@@ -22,21 +22,21 @@ mod state;
 /// Request transport metadata and cookie context.
 mod transport;
 
-pub use backup_progress::{BackupProgress, backup_phase};
-pub use csrf::{validate_csrf, validate_signed_csrf};
+pub(crate) use backup_progress::{BackupProgress, backup_phase};
+pub(crate) use csrf::{validate_csrf, validate_signed_csrf};
 
-pub use ip::{ClientIp, extract_ip};
-pub use normalize::normalize_trailing_slash;
-pub use rate_limit::rate_limit_middleware;
+pub(crate) use ip::{ClientIp, extract_ip};
+pub(crate) use normalize::normalize_trailing_slash;
+pub(crate) use rate_limit::rate_limit_middleware;
 
 pub(crate) use origin::check_same_origin;
 pub(crate) use state::MaintenanceGuard;
-pub use state::{
+pub(crate) use state::{
     AppState, AutoFullBackupSettings, AutoFullBackupSettingsSnapshot, DbMaintenanceJobPhase,
     DbMaintenanceJobStatus, DbMaintenanceJobs, MaintenanceGate,
 };
 pub(crate) use state::{MediaUploadGate, MediaUploadGuard};
-pub use transport::{RequestTransport, SecureCookieContext};
+pub(crate) use transport::{RequestTransport, SecureCookieContext};
 
 /// Returns whether a trusted proxy reported HTTPS for the request.
 pub(crate) fn forwarded_proto_is_https(

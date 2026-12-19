@@ -55,7 +55,7 @@ impl Drop for StagingDirectories {
             if let Err(error) = std::fs::remove_dir_all(path)
                 && error.kind() != std::io::ErrorKind::NotFound
             {
-                tracing::warn!(path = %path.display(), %error, "Could not remove restore staging directory");
+                tracing::warn!(target: "rustchan_cli::server::handlers::admin::backup::recovery_files", path = %path.display(), %error, "Could not remove restore staging directory");
             }
         }
     }
@@ -90,7 +90,7 @@ impl Drop for FullRestoreTempCleanupGuard {
     fn drop(&mut self) {
         for (index, path) in self.db_paths.iter().enumerate() {
             if index == 1 && self.retain_snapshot {
-                tracing::error!(path = %path.display(), "Retained restore safety snapshot for recovery");
+                tracing::error!(target: "rustchan_cli::server::handlers::admin::backup::recovery_files", path = %path.display(), "Retained restore safety snapshot for recovery");
                 continue;
             }
             remove_sqlite_db_and_sidecars(path);
@@ -118,7 +118,7 @@ fn remove_sqlite_db_and_sidecars(path: &Path) {
         if let Err(error) = std::fs::remove_file(&candidate)
             && error.kind() != std::io::ErrorKind::NotFound
         {
-            tracing::warn!(
+            tracing::warn!(target: "rustchan_cli::server::handlers::admin::backup::recovery_files",
                 path = %candidate.display(),
                 %error,
                 "Failed to remove full restore temporary SQLite file"

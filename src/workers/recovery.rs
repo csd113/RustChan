@@ -16,7 +16,7 @@ pub(crate) const MEDIA_RECONCILE_BATCH: usize = 128;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 /// Summary of one bounded media-state reconciliation page.
-pub struct MediaReconciliation {
+pub(crate) struct MediaReconciliation {
     /// Active media-job rows inspected.
     pub jobs_scanned: usize,
     /// Pending post rows inspected.
@@ -61,7 +61,7 @@ fn deterministic_waveform_output_path(source: &str, board: &str) -> Option<Strin
     clippy::too_many_lines,
     reason = "the bounded legacy-state matrix is intentionally explicit"
 )]
-pub fn reconcile_media_job_states(
+pub(crate) fn reconcile_media_job_states(
     pool: &DbPool,
     after_job_id: i64,
     after_post_id: i64,

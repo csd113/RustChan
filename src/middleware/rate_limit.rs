@@ -145,7 +145,7 @@ fn counts_request(method: &Method, path: &str, policy: RateLimitPolicy) -> bool 
 }
 
 /// Apply the configured per-visitor browsing request limit.
-pub async fn rate_limit_middleware(req: Request, next: Next) -> Response {
+pub(crate) async fn rate_limit_middleware(req: Request, next: Next) -> Response {
     let ip = extract_ip(&req);
     let now = now_secs();
     if let Some(action) = request_action(req.method(), req.uri().path()) {

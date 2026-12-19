@@ -6,7 +6,7 @@ use uploads::{
 };
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::handlers::posting");
+const LOG_TARGET: &str = "rustchan_cli::handlers::posting";
 
 use crate::{
     db,

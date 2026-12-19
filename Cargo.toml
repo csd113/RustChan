@@ -31,14 +31,14 @@ panic          = "abort"
 [[bin]]
 name = "rustchan-cli"
 path = "src/main.rs"
-test = true
+test = false
 bench = false
 
 [lib]
 name  = "chan"
 path  = "src/lib.rs"
 doctest = false
-test = false
+test = true
 bench = false
 
 [[test]]

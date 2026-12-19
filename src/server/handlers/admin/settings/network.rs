@@ -32,7 +32,7 @@ pub(in crate::server) async fn update_network_settings(
         match save_result {
             Ok(()) => Ok(admin_panel_redirect_anchor(if crate::config::admin::restart_pending().unwrap_or(true) { "Settings saved. Stop and start RustChan using your usual launcher or service manager to apply these changes." } else { "Settings saved. No restart is required for the effective configuration." }, "network-security").into_response()),
             Err(error) => {
-                let mut fields = crate::config::admin::network_snapshot().map_err(|snapshot_error| { tracing::warn!(error = %snapshot_error, "operator settings snapshot unavailable"); "unavailable".to_owned() });
+                let mut fields = crate::config::admin::network_snapshot().map_err(|snapshot_error| { tracing::warn!(target: "rustchan_cli::server::handlers::admin::settings::network", error = %snapshot_error, "operator settings snapshot unavailable"); "unavailable".to_owned() });
                 if let Ok(fields) = &mut fields {
                     for field in fields {
                         if let Some(value) = form.get(field.definition.key) { field.input.clone_from(value); }

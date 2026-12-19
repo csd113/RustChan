@@ -21,7 +21,7 @@ use crate::middleware::AppState;
 mod assets;
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server");
+const LOG_TARGET: &str = "rustchan_cli::server::server";
 
 /// Concrete periodic jobs owned by the server lifecycle.
 mod background;
@@ -36,14 +36,6 @@ mod router;
 use super::console::{ConsoleAction, ConsoleState};
 use lifecycle::shutdown_signal;
 use router::build_router;
-
-/// Apply the primary request-boundary checks to a secondary listener request.
-pub(super) async fn secondary_listener_request_boundary(
-    request: axum::extract::Request,
-    next: axum::middleware::Next,
-) -> axum::response::Response {
-    headers::request_boundary_middleware(request, next).await
-}
 
 /// Return whether background maintenance can safely start at the current load.
 fn should_run_background_maintenance(state: &AppState, max_in_flight: u64) -> bool {
@@ -71,18 +63,16 @@ fn configured_timer_interval(
 }
 
 /// Total HTTP requests handled since startup.
-pub static REQUEST_COUNT: AtomicU64 = AtomicU64::new(0);
+pub(super) static REQUEST_COUNT: AtomicU64 = AtomicU64::new(0);
 /// Requests currently being processed (in-flight).
 ///
 /// `ScopedDecrement` guards prevent leaks when request futures are cancelled.
-pub static IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
+pub(super) static IN_FLIGHT: AtomicU64 = AtomicU64::new(0);
 /// Multipart file uploads currently in progress.
-pub static ACTIVE_UPLOADS: AtomicU64 = AtomicU64::new(0);
-/// Monotonic tick used to animate the upload spinner.
-pub static SPINNER_TICK: AtomicU64 = AtomicU64::new(0);
+pub(super) static ACTIVE_UPLOADS: AtomicU64 = AtomicU64::new(0);
 /// Recently active client IPs (last ~5 min); maps SHA-256(IP) → last-seen Instant.
 /// memory (or coredumps). The count is used for the "users online" display.
-pub static ACTIVE_IPS: LazyLock<DashMap<String, Instant>> = LazyLock::new(DashMap::new);
+pub(super) static ACTIVE_IPS: LazyLock<DashMap<String, Instant>> = LazyLock::new(DashMap::new);
 
 // RAII counter guard
 // `IN_FLIGHT` and `ACTIVE_UPLOADS` are decremented inside
@@ -1501,7 +1491,7 @@ async fn run_plain_http(
 ///
 /// Returns an I/O error when the listener conversion, server construction, or
 /// connection-serving loop fails.
-pub async fn run_https_static(
+pub(super) async fn run_https_static(
     listener: tokio::net::TcpListener,
     tls_config: axum_server::tls_rustls::RustlsConfig,
     app: axum::Router,
@@ -1549,7 +1539,7 @@ fn log_acme_connection_failure(error: &tokio::task::JoinError) {
 /// # Errors
 ///
 /// Returns an I/O error when accepting a TCP connection fails.
-pub async fn run_https_acme(
+pub(super) async fn run_https_acme(
     listener: tokio::net::TcpListener,
     acme_acceptor: Arc<rustls_acme::AcmeAcceptor>,
     server_cfg: Arc<rustls::ServerConfig>,
@@ -1675,7 +1665,7 @@ pub async fn run_https_acme(
 /// # Errors
 ///
 /// Returns an I/O error when the listener cannot be served.
-pub async fn run_http_redirect(
+pub(super) async fn run_http_redirect(
     listener: tokio::net::TcpListener,
     https_port: u16,
     cancel: tokio_util::sync::CancellationToken,

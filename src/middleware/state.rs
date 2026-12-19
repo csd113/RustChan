@@ -6,7 +6,7 @@ use std::sync::{
 
 #[derive(Clone, Debug)]
 /// Point-in-time automatic full-backup configuration.
-pub struct AutoFullBackupSettingsSnapshot {
+pub(crate) struct AutoFullBackupSettingsSnapshot {
     /// Hours between automatic full backups.
     pub interval_hours: u64,
     /// Number of recent automatic backups to retain.
@@ -21,7 +21,7 @@ pub struct AutoFullBackupSettingsSnapshot {
 
 #[derive(Clone, Debug)]
 /// Concurrently readable automatic full-backup configuration.
-pub struct AutoFullBackupSettings {
+pub(crate) struct AutoFullBackupSettings {
     /// Hours between automatic full backups.
     interval_hours: Arc<AtomicU64>,
     /// Number of recent automatic backups to retain.
@@ -37,7 +37,7 @@ pub struct AutoFullBackupSettings {
 impl AutoFullBackupSettings {
     /// Creates shared automatic-backup settings.
     #[must_use]
-    pub fn new(
+    pub(crate) fn new(
         interval_hours: u64,
         copies_to_keep: u64,
         include_tor_hidden_service_keys: bool,
@@ -57,7 +57,7 @@ impl AutoFullBackupSettings {
 
     /// Returns a consistent point-in-time copy of the current settings.
     #[must_use]
-    pub fn snapshot(&self) -> AutoFullBackupSettingsSnapshot {
+    pub(crate) fn snapshot(&self) -> AutoFullBackupSettingsSnapshot {
         AutoFullBackupSettingsSnapshot {
             interval_hours: self.interval_hours.load(Ordering::Relaxed),
             copies_to_keep: self.copies_to_keep.load(Ordering::Relaxed),
@@ -70,7 +70,7 @@ impl AutoFullBackupSettings {
     }
 
     /// Replaces the automatic-backup settings exposed to running workers.
-    pub fn update(
+    pub(crate) fn update(
         &self,
         interval_hours: u64,
         copies_to_keep: u64,
@@ -91,7 +91,7 @@ impl AutoFullBackupSettings {
 
 #[derive(Clone, Debug)]
 /// Serializes maintenance operations that must not overlap.
-pub struct MaintenanceGate {
+pub(crate) struct MaintenanceGate {
     /// Single permit held for the duration of an active operation.
     semaphore: Arc<tokio::sync::Semaphore>,
     /// Human-readable label for the active operation.
@@ -101,7 +101,7 @@ pub struct MaintenanceGate {
 impl MaintenanceGate {
     /// Creates an idle maintenance gate.
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             semaphore: Arc::new(tokio::sync::Semaphore::new(1)),
             active_label: Arc::new(parking_lot::RwLock::new(None)),
@@ -114,7 +114,7 @@ impl MaintenanceGate {
     ///
     /// Returns [`AppError::Conflict`] when another maintenance operation already
     /// owns the gate.
-    pub fn try_begin(&self, label: &str) -> Result<MaintenanceGuard, AppError> {
+    pub(crate) fn try_begin(&self, label: &str) -> Result<MaintenanceGuard, AppError> {
         let Ok(permit) = Arc::clone(&self.semaphore).try_acquire_owned() else {
             let current = self
                 .active_label
@@ -135,13 +135,13 @@ impl MaintenanceGate {
 
     /// Returns whether a maintenance operation currently owns the gate.
     #[must_use]
-    pub fn is_active(&self) -> bool {
+    pub(crate) fn is_active(&self) -> bool {
         self.semaphore.available_permits() == 0
     }
 
     /// Returns the active operation label, if any.
     #[must_use]
-    pub fn active_label(&self) -> Option<String> {
+    pub(crate) fn active_label(&self) -> Option<String> {
         self.active_label.read().clone()
     }
 }
@@ -204,7 +204,7 @@ pub(crate) struct MediaUploadGuard {
 
 #[derive(Clone, Debug)]
 /// Observable state of the current or most recent database maintenance job.
-pub enum DbMaintenanceJobStatus {
+pub(crate) enum DbMaintenanceJobStatus {
     /// No database maintenance job has started.
     Idle,
     /// A database maintenance job is currently running.
@@ -236,7 +236,7 @@ pub enum DbMaintenanceJobStatus {
 
 #[derive(Clone, Copy, Debug)]
 /// Execution stage of a running database maintenance job.
-pub enum DbMaintenanceJobPhase {
+pub(crate) enum DbMaintenanceJobPhase {
     /// The job has been accepted and is initializing.
     Starting,
     /// The pre-repair database backup is being created.
@@ -247,7 +247,7 @@ pub enum DbMaintenanceJobPhase {
 
 #[derive(Clone, Debug)]
 /// Concurrent state tracker for database maintenance jobs.
-pub struct DbMaintenanceJobs {
+pub(crate) struct DbMaintenanceJobs {
     /// Identifier to assign to the next job.
     next_job_id: Arc<AtomicU64>,
     /// Current or most recent job status.
@@ -257,7 +257,7 @@ pub struct DbMaintenanceJobs {
 impl DbMaintenanceJobs {
     /// Creates an idle job tracker.
     #[must_use]
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self {
             next_job_id: Arc::new(AtomicU64::new(1)),
             status: Arc::new(parking_lot::RwLock::new(DbMaintenanceJobStatus::Idle)),
@@ -266,7 +266,7 @@ impl DbMaintenanceJobs {
 
     /// Starts a new job and returns its identifier.
     #[must_use]
-    pub fn mark_running(&self) -> u64 {
+    pub(crate) fn mark_running(&self) -> u64 {
         let job_id = self.next_job_id.fetch_add(1, Ordering::Relaxed);
         *self.status.write() = DbMaintenanceJobStatus::Running {
             job_id,
@@ -278,7 +278,7 @@ impl DbMaintenanceJobs {
 
     /// Changes the phase of the matching running job.
     #[must_use]
-    pub fn mark_phase(&self, job_id: u64, phase: DbMaintenanceJobPhase) -> bool {
+    pub(crate) fn mark_phase(&self, job_id: u64, phase: DbMaintenanceJobPhase) -> bool {
         let mut status = self.status.write();
         match &*status {
             DbMaintenanceJobStatus::Running {
@@ -313,7 +313,7 @@ impl DbMaintenanceJobs {
 
     /// Records a successful report for the matching running job.
     #[must_use]
-    pub fn mark_finished(&self, job_id: u64, report: crate::db::DbHealthReport) -> bool {
+    pub(crate) fn mark_finished(&self, job_id: u64, report: crate::db::DbHealthReport) -> bool {
         let mut status = self.status.write();
         match &*status {
             DbMaintenanceJobStatus::Running {
@@ -347,7 +347,7 @@ impl DbMaintenanceJobs {
 
     /// Records a failure for the matching running job.
     #[must_use]
-    pub fn mark_failed(&self, job_id: u64, message: String) -> bool {
+    pub(crate) fn mark_failed(&self, job_id: u64, message: String) -> bool {
         let mut status = self.status.write();
         match &*status {
             DbMaintenanceJobStatus::Running {
@@ -382,7 +382,7 @@ impl DbMaintenanceJobs {
 
     /// Returns a clone of the current or most recent job status.
     #[must_use]
-    pub fn snapshot(&self) -> DbMaintenanceJobStatus {
+    pub(crate) fn snapshot(&self) -> DbMaintenanceJobStatus {
         self.status.read().clone()
     }
 }
@@ -396,7 +396,7 @@ impl Default for DbMaintenanceJobs {
 impl DbMaintenanceJobStatus {
     /// Returns the job identifier for every non-idle state.
     #[must_use]
-    pub const fn job_id(&self) -> Option<u64> {
+    pub(crate) const fn job_id(&self) -> Option<u64> {
         match self {
             Self::Idle => None,
             Self::Running {
@@ -416,7 +416,7 @@ impl DbMaintenanceJobStatus {
 
 /// Permit that keeps a maintenance operation active until dropped.
 #[derive(Debug)]
-pub struct MaintenanceGuard {
+pub(crate) struct MaintenanceGuard {
     /// Owned semaphore permit released when the guard is dropped.
     _permit: tokio::sync::OwnedSemaphorePermit,
     /// Shared operation label cleared when the guard is dropped.
@@ -439,7 +439,7 @@ impl Drop for MaintenanceGuard {
     reason = "the public runtime services remain available to embedders; the internal upload gate is restricted to trusted request handling"
 )]
 /// Shared runtime services and capability state used by request handlers.
-pub struct AppState {
+pub(crate) struct AppState {
     /// Admit normal HTTP work only after initialization.
     pub runtime_ready: Arc<AtomicBool>,
     /// Database connection pool.

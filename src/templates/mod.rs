@@ -37,7 +37,7 @@ pub mod tests;
 /// discarding the result, while preserving the already rendered page fragment.
 pub(crate) fn append_html(html: &mut String, arguments: std::fmt::Arguments<'_>) {
     if let Err(error) = html.write_fmt(arguments) {
-        tracing::error!(%error, "HTML formatting failed");
+        crate::logging::core_event!(error, "templates", %error, "HTML formatting failed");
     }
 }
 

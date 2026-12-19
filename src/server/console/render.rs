@@ -26,7 +26,7 @@ const MIN_USEFUL_WIDTH: u16 = 44;
 /// Smallest height that can retain useful hierarchy and interaction hints.
 const MIN_USEFUL_HEIGHT: u16 = 14;
 /// Render the complete console frame.
-pub fn render(
+pub(in crate::server) fn render(
     frame: &mut Frame<'_>,
     app: &mut ConsoleState,
     metrics: &ChanStats,

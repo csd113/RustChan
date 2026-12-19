@@ -136,7 +136,7 @@ impl ProcessGroupGuard {
                 return;
             };
             if let Err(error) = terminate_process_group(pid) {
-                tracing::warn!(pid, error = %error, "failed to terminate media process group");
+                crate::logging::core_event!(warn, "media::process", pid, error = %error, "failed to terminate media process group");
             }
         }
         #[cfg(not(unix))]

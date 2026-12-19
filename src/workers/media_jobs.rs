@@ -803,7 +803,7 @@ fn cleanup_waveform_placeholder_candidate(
 ///
 /// # Errors
 /// Returns an error when candidate discovery cannot be queried.
-pub fn cleanup_recovered_waveform_placeholders(
+pub(crate) fn cleanup_recovered_waveform_placeholders(
     conn: &rusqlite::Connection,
     upload_root: &std::path::Path,
 ) -> Result<()> {

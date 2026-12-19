@@ -26,7 +26,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 /// Retain the implicit target of these events before extraction from the admin root.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::handlers::admin");
+const LOG_TARGET: &str = "rustchan_cli::server::handlers::admin";
 
 // GET /admin/panel
 /// Query params accepted by GET /admin/panel.

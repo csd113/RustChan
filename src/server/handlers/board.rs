@@ -7,7 +7,7 @@
 //   POST /delete              — user post deletion
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::handlers::board");
+const LOG_TARGET: &str = "rustchan_cli::handlers::board";
 
 use crate::{
     config::CONFIG,

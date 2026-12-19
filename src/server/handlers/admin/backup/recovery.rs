@@ -202,7 +202,7 @@ pub(in crate::server) fn reconcile_startup(
         Ok(()) => {}
         Err(error) if restoring || journal.is_some() => return Err(error),
         Err(error) => {
-            tracing::warn!(%error, "startup filesystem reconciliation left quarantined operations for retry");
+            tracing::warn!(target: "rustchan_cli::server::handlers::admin::backup::recovery", %error, "startup filesystem reconciliation left quarantined operations for retry");
         }
     }
     if restoring || journal.is_some() {

@@ -165,7 +165,7 @@ pub(super) async fn run_scheduled_full_backups(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Scheduled full-backup task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Scheduled full-backup task shutting down");
                 return;
             }
         }
@@ -192,12 +192,12 @@ pub(super) async fn run_session_purge(
                 match result {
                     Ok(Ok(n)) if n > 0 => tracing::info!(target: "sessions", purged = n, "Expired sessions purged"),
                     Ok(Ok(_)) => {},
-                    Ok(Err(error)) => tracing::error!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), error = %error, "Session purge error"),
-                    Err(error) => tracing::error!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), error = %error, "Session purge blocking task failed"),
+                    Ok(Err(error)) => tracing::error!(target: "rustchan_cli::server::server", error = %error, "Session purge error"),
+                    Err(error) => tracing::error!(target: "rustchan_cli::server::server", error = %error, "Session purge blocking task failed"),
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Session purge task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Session purge task shutting down");
                 return;
             }
         }
@@ -216,7 +216,7 @@ pub(super) async fn run_active_ip_prune(cancel_clone: CancellationToken) {
                 ACTIVE_IPS.retain(|_, last_seen| *last_seen > cutoff);
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Active IP prune task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Active IP prune task shutting down");
                 return;
             }
         }
@@ -232,7 +232,7 @@ pub(super) async fn run_login_fail_prune(cancel_clone: CancellationToken) {
                 crate::handlers::admin::prune_login_fails();
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Login fail prune task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Login fail prune task shutting down");
                 return;
             }
         }
@@ -289,7 +289,7 @@ pub(super) async fn run_wal_maintenance(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "WAL checkpoint task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "WAL checkpoint task shutting down");
                 return;
             }
         }
@@ -348,7 +348,7 @@ pub(super) async fn run_scheduled_vacuum(
                                     "VACUUM complete"
                                 );
                             }
-                            Err(e) => tracing::warn!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Scheduled VACUUM failed: {e}"),
+                            Err(e) => tracing::warn!(target: "rustchan_cli::server::server", "Scheduled VACUUM failed: {e}"),
                         }
                     }
                     drop(access_guard);
@@ -363,7 +363,7 @@ pub(super) async fn run_scheduled_vacuum(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "VACUUM task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "VACUUM task shutting down");
                 return;
             }
         }
@@ -536,7 +536,7 @@ pub(super) async fn run_thread_retention_reconciliation(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Thread-retention reconciliation task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Thread-retention reconciliation task shutting down");
                 return;
             }
         }
@@ -570,7 +570,7 @@ pub(super) async fn run_poll_vote_cleanup(
                                 tracing::info!(target: "polls", removed = n, "Expired poll vote rows purged");
                             }
                             Ok(_) => {}
-                            Err(e) => tracing::warn!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Poll vote cleanup failed: {e}"),
+                            Err(e) => tracing::warn!(target: "rustchan_cli::server::server", "Poll vote cleanup failed: {e}"),
                         }
                     }
                     drop(access_guard);
@@ -585,7 +585,7 @@ pub(super) async fn run_poll_vote_cleanup(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Poll vote cleanup task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Poll vote cleanup task shutting down");
                 return;
             }
         }
@@ -701,7 +701,7 @@ pub(super) async fn run_pending_fs_replay(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Filesystem reconciliation task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Filesystem reconciliation task shutting down");
                 return;
             }
         }
@@ -741,7 +741,7 @@ pub(super) async fn run_thumb_cache_eviction(
                         max_bytes,
                     );
                     if let Err(error) = eviction_result {
-                        tracing::warn!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), error = %error, "Thumbnail cache eviction failed");
+                        tracing::warn!(target: "rustchan_cli::server::server", error = %error, "Thumbnail cache eviction failed");
                     }
                 })
                 .await;
@@ -754,7 +754,7 @@ pub(super) async fn run_thumb_cache_eviction(
                 }
             }
             () = cancel_clone.cancelled() => {
-                tracing::debug!(target: concat!(env!("CARGO_CRATE_NAME"), "::server::server"), "Waveform cache eviction task shutting down");
+                tracing::debug!(target: "rustchan_cli::server::server", "Waveform cache eviction task shutting down");
                 return;
             }
         }

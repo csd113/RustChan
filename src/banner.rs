@@ -556,7 +556,12 @@ pub fn choose_active_banner(
         else {
             // The positive interval rules out both division by zero and the
             // signed MIN / -1 overflow; retain an explicit fail-closed guard.
-            tracing::error!(interval_seconds, "Invalid banner rotation interval");
+            crate::logging::core_event!(
+                error,
+                "banner",
+                interval_seconds,
+                "Invalid banner rotation interval"
+            );
             return (None, "invalid-rotation".to_owned(), false);
         };
         let len = i64::try_from(candidates.len()).unwrap_or(1);
@@ -717,7 +722,11 @@ fn write_animated_gif_banner_asset_scaled(
             Ok((max_width, max_height))
         }
         Err(error) => {
-            tracing::warn!("animated GIF banner conversion failed ({error:#}); storing GIF");
+            crate::logging::core_event!(
+                warn,
+                "banner",
+                "animated GIF banner conversion failed ({error:#}); storing GIF"
+            );
             write_gif_banner_fallback(bytes, &webp_path)?;
             Ok((original_width, original_height))
         }
@@ -748,7 +757,11 @@ fn write_animated_webp_banner_asset(
             return Ok((max_width, max_height));
         }
         if let Err(error) = conversion {
-            tracing::warn!("animated WebP banner scaling failed ({error:#}); storing original");
+            crate::logging::core_event!(
+                warn,
+                "banner",
+                "animated WebP banner scaling failed ({error:#}); storing original"
+            );
         }
     }
 

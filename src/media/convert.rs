@@ -158,7 +158,7 @@ fn convert_to_webp(
         }
         Err(e) => {
             drop(std::fs::remove_file(tmp_out));
-            tracing::warn!(failure = images::failure_kind(&e), error = %e, "image→webp failed; storing original");
+            crate::logging::core_event!(warn, "media::convert", failure = images::failure_kind(&e), error = %e, "image→webp failed; storing original");
             // Preserve the validated MIME even for suffixless or misnamed temporary files.
             copy_as_is(input, mime, output_dir, file_stem)
         }
@@ -196,13 +196,17 @@ fn convert_png_if_smaller(
             } else {
                 // PNG is already optimal
                 drop(std::fs::remove_file(tmp_webp));
-                tracing::debug!("PNG→WebP skipped: webp ({webp_size}B) ≥ png ({original_size}B)");
+                crate::logging::core_event!(
+                    debug,
+                    "media::convert",
+                    "PNG→WebP skipped: webp ({webp_size}B) ≥ png ({original_size}B)"
+                );
                 copy_as_is(input, "image/png", output_dir, file_stem)
             }
         }
         Err(e) => {
             drop(std::fs::remove_file(tmp_webp));
-            tracing::warn!(failure = images::failure_kind(&e), error = %e, "png→webp failed; storing original PNG");
+            crate::logging::core_event!(warn, "media::convert", failure = images::failure_kind(&e), error = %e, "png→webp failed; storing original PNG");
             copy_as_is(input, "image/png", output_dir, file_stem)
         }
     }

@@ -3,7 +3,7 @@
 // saved-backup restoration, and live board.json restore.
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::handlers::admin::backup");
+const LOG_TARGET: &str = "rustchan_cli::handlers::admin::backup";
 
 use crate::{
     banner,

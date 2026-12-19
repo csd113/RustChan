@@ -47,10 +47,10 @@ pub(super) fn generate_or_load(data_dir: &Path) -> Result<(Arc<TlsAcceptor>, Arc
 
     let should_regenerate = needs_regeneration(&cert_path, &key_path);
     if should_regenerate {
-        tracing::info!("TLS: generating self-signed certificate for {CERT_SANS:?}");
+        tracing::info!(target: "rustchan_cli::tls::self_signed", "TLS: generating self-signed certificate for {CERT_SANS:?}");
         write_self_signed_cert(&cert_path, &key_path)?;
     } else {
-        tracing::debug!(
+        tracing::debug!(target: "rustchan_cli::tls::self_signed",
             "TLS: reusing existing self-signed certificate at {}",
             cert_path.display()
         );
@@ -59,7 +59,7 @@ pub(super) fn generate_or_load(data_dir: &Path) -> Result<(Arc<TlsAcceptor>, Arc
     match super::load_pem_as_acceptor(&cert_path, &key_path) {
         Ok(acceptor) => Ok(acceptor),
         Err(error) if !should_regenerate => {
-            tracing::warn!(
+            tracing::warn!(target: "rustchan_cli::tls::self_signed",
                 "TLS: existing self-signed cert/key pair could not be loaded ({}); regenerating",
                 error
             );
@@ -89,7 +89,7 @@ fn write_self_signed_cert(cert_path: &Path, key_path: &Path) -> Result<()> {
     write_private_file(cert_path, cert_pem.as_bytes())?;
     write_private_file(key_path, key_pem.as_bytes())?;
 
-    tracing::info!(
+    tracing::info!(target: "rustchan_cli::tls::self_signed",
         "TLS: wrote self-signed certificate to {}",
         cert_path.display()
     );
