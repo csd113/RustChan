@@ -38,6 +38,10 @@ pub(in crate::server) fn build_router(state: AppState, direct_https: bool) -> Ro
     Router::new()
         .fallback(|| async { crate::error::AppError::NotFound("Page not found.".into()) })
         .route("/static/style.css", get(serve_css))
+        .route(
+            "/static/markdown.css",
+            get(super::assets::serve_markdown_css),
+        )
         .route("/static/main.js", get(serve_main_js))
         .route("/static/admin.css", get(serve_admin_css))
         .route("/static/admin.js", get(serve_admin_js))

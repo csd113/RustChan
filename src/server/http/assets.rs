@@ -7,6 +7,8 @@ use axum::{
 
 /// Embedded public stylesheet.
 static STYLE_CSS: &str = include_str!("../../../static/style.css");
+/// Standalone reader stylesheet, isolated from post and composer styles.
+static MARKDOWN_CSS: &str = include_str!("../../../static/markdown.css");
 /// Embedded public JavaScript bundle.
 static MAIN_JS: &str = include_str!("../../../static/main.js");
 /// Embedded administrator stylesheet.
@@ -53,6 +55,11 @@ fn static_asset_response(
 /// Serve the public stylesheet.
 pub(super) async fn serve_css(req: axum::extract::Request) -> impl IntoResponse {
     static_asset_response(&req, STYLE_CSS, "text/css; charset=utf-8")
+}
+
+/// Serve the script-free attachment reader's stylesheet.
+pub(super) async fn serve_markdown_css(req: axum::extract::Request) -> impl IntoResponse {
+    static_asset_response(&req, MARKDOWN_CSS, "text/css; charset=utf-8")
 }
 
 /// Serve the public JavaScript bundle.

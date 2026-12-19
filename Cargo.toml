@@ -107,8 +107,11 @@ ipnet     = "2.12.2"
 # Backup preflight scans use `file_names()` without decompressing entries.
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
-# URL validation for admin-supplied external banner links.
+# URL validation for banner links and Markdown attachments.
 url = "2.5.9"
+
+# Attachment reader only. Post formatting keeps its existing sanitizer.
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 
 tracing            = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }

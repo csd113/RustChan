@@ -16,6 +16,8 @@ pub mod admin;
 pub mod board;
 /// New-thread and reply form fragments.
 pub mod forms;
+/// Script-free, bounded Markdown attachment reader.
+pub(crate) mod markdown;
 /// Thread, post, poll, and self-service action templates.
 pub mod thread;
 

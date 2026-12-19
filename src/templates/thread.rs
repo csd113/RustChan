@@ -1085,20 +1085,6 @@ fn render_file_link(file_path: &str, file_name: &str) -> String {
     )
 }
 
-/// Resolves media type from the normalized MIME type before stored metadata.
-fn effective_media_type(post: &Post) -> crate::models::MediaType {
-    if let Some(mime_media) = post
-        .mime_type
-        .as_deref()
-        .map(crate::models::MediaType::from_mime)
-        .filter(|media| *media != crate::models::MediaType::Other)
-    {
-        return mime_media;
-    }
-
-    post.media_type.unwrap_or(crate::models::MediaType::Other)
-}
-
 #[derive(Clone, Copy)]
 /// Selects whether post links act within this page or open their thread.
 enum PostLinkContext {
@@ -1261,7 +1247,7 @@ fn render_post_with_context(
         media_processing_badge = media_processing_badge,
     );
 
-    let primary_media_type = effective_media_type(post);
+    let primary_media_type = post.effective_media_type();
     let thumb_loading = if post.is_op { "eager" } else { "lazy" };
     let original_pruned =
         post.media_processing_state.as_deref() == Some(crate::db::MEDIA_ORIGINAL_PRUNED);
@@ -1303,6 +1289,25 @@ fn render_post_with_context(
                     thumb_html = thumb_html,
                 ),
             );
+        } else if primary_media_type == crate::models::MediaType::Other
+            && post.media_type == Some(crate::models::MediaType::Other)
+        {
+            if let Some(file) = &post.file_path {
+                let name = post.file_name.as_deref().unwrap_or("download");
+                let size = post.file_size.map_or_default(format_file_size);
+                let links = super::markdown::MarkdownAttachment::from_post(post, board_short)
+                    .map_or_else(
+                        || render_file_link(file, name),
+                        |attachment| attachment.actions(&display_file_name(name)),
+                    );
+                crate::templates::append_html(
+                    &mut html,
+                    format_args!(
+                        r#"<div class="file-container file-download"><div class="file-info">File: {links} ({size})</div></div>"#,
+                        size = escape_html(&size)
+                    ),
+                );
+            }
         } else if let (Some(file), Some(thumb)) = (&post.file_path, &post.thumb_path) {
             let size_str = post.file_size.map_or_default(format_file_size);
             let name_str = post.file_name.as_deref().unwrap_or("file");
@@ -1505,28 +1510,6 @@ fn render_post_with_context(
                 ),
             );
         }
-    }
-
-    if show_media
-        && !original_pruned
-        && matches!(&post.media_type, Some(crate::models::MediaType::Other))
-        && let Some(file) = &post.file_path
-    {
-        let size_str = post.file_size.map_or_default(format_file_size);
-        let name_str = post.file_name.as_deref().unwrap_or("download");
-        let file_link = render_file_link(file, name_str);
-        crate::templates::append_html(
-            &mut html,
-            format_args!(
-                r#"<div class="file-container file-download">
-<div class="file-info">
-  File: {file_link} ({sz})
-</div>
-</div>"#,
-                file_link = file_link,
-                sz = escape_html(&size_str)
-            ),
-        );
     }
 
     // Secondary audio fallback for legacy rows that store a separate audio attachment.

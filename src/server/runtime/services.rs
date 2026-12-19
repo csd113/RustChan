@@ -103,6 +103,7 @@ pub(super) fn start_workers(
         request_work_gate: crate::middleware::WorkGate::new(256),
         password_work_gate: crate::middleware::WorkGate::new(2),
         captcha_work_gate: crate::middleware::WorkGate::new(2),
+        markdown_work_gate: crate::middleware::WorkGate::new(2),
         search_work_gate: crate::middleware::WorkGate::new(2),
         db_maintenance_jobs: crate::middleware::DbMaintenanceJobs::new(),
     };

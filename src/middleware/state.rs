@@ -476,6 +476,8 @@ pub(crate) struct AppState {
     pub(crate) password_work_gate: super::WorkGate,
     /// Bound anonymous CAPTCHA generation without blocking async workers.
     pub(crate) captcha_work_gate: super::WorkGate,
+    /// Bound concurrent attachment readers separately from uploads.
+    pub(crate) markdown_work_gate: super::WorkGate,
     /// Bound concurrent FTS counting and sorting without a waiter queue.
     pub(crate) search_work_gate: super::WorkGate,
     /// State of database maintenance jobs.

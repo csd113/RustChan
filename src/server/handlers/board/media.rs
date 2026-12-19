@@ -146,6 +146,84 @@ fn media_error_response(status: StatusCode) -> Response {
     response
 }
 
+/// Downloads and direct reader URLs must pass the same board gate before
+/// looking up a post or resolving a path on disk.
+fn authorize_media(
+    conn: &rusqlite::Connection,
+    board_short: &str,
+    admin_session_id: Option<&str>,
+    access_cookie: Option<&str>,
+) -> Result<super::Board> {
+    let board = db::get_board_by_short(conn, board_short)?
+        .ok_or_else(|| AppError::NotFound(format!("Board /{board_short}/ not found")))?;
+    // Public/post-password boards and valid unlock cookies already grant
+    // viewing. Only a remaining password gate needs a session lookup.
+    if !can_view_board(&board, false, access_cookie)
+        && !super::posting::is_admin_session(conn, admin_session_id)
+    {
+        return Err(AppError::Forbidden("Board access denied".to_owned()));
+    }
+    Ok(board)
+}
+
+/// Read only the original associated with this post. A deduplicated file
+/// can have several names, so the storage path alone cannot identify Markdown.
+pub(in crate::server) async fn read_markdown(
+    State(state): State<AppState>,
+    Path((board_short, post_id)): Path<(String, i64)>,
+    jar: CookieJar,
+) -> Response {
+    use templates::markdown::MarkdownAttachment;
+
+    let admin_session_id = jar
+        .get(ADMIN_SESSION_COOKIE)
+        .map(|cookie| cookie.value().to_owned());
+    let access_cookie = board_access_cookie_from_jar(&jar, &board_short);
+    let result = crate::middleware::data_access::spawn_blocking(move || -> Result<String> {
+        let conn = state.db.get()?;
+        let board = authorize_media(
+            &conn,
+            &board_short,
+            admin_session_id.as_deref(),
+            access_cookie.as_deref(),
+        )?;
+        let missing = || AppError::NotFound("Markdown attachment not found".to_owned());
+        let post = db::get_post_on_board(&conn, &board.short_name, post_id)?.ok_or_else(missing)?;
+        drop(conn);
+        let attachment =
+            MarkdownAttachment::from_post(&post, &board.short_name).ok_or_else(missing)?;
+        let path =
+            safe_board_media_file(std::path::Path::new(&CONFIG.upload_dir), attachment.path())
+                .map_err(|_error| missing())?;
+
+        // Keep the permit and live-data lease with blocking work on cancellation.
+        let Ok(_permit) = state.markdown_work_gate.try_begin() else {
+            return Ok(attachment.unavailable("The reader is busy. Try again shortly."));
+        };
+        let Ok(bytes) = crate::utils::fs_security::read_bounded_regular_file(
+            &path,
+            MarkdownAttachment::MAX_BYTES,
+        ) else {
+            return Ok(attachment.unavailable("The file exceeds 128 KiB or could not be read."));
+        };
+        Ok(attachment.page(&bytes))
+    })
+    .await;
+
+    let mut response = match result {
+        Ok(Ok(page)) => axum::response::Html(page).into_response(),
+        Ok(Err(AppError::NotFound(_))) => return media_error_response(StatusCode::NOT_FOUND),
+        Ok(Err(_)) | Err(_) => return media_error_response(StatusCode::FORBIDDEN),
+    };
+    let headers = response.headers_mut();
+    crate::cache::set_cache_control(headers, crate::cache::CACHE_CONTROL_PRIVATE_NO_STORE);
+    drop(headers.insert(CONTENT_SECURITY_POLICY, HeaderValue::from_static(
+        "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    )));
+    drop(headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY")));
+    response
+}
+
 // Legacy `.mp4` and `.mkv` links redirect to transcoded `.webm` files; all
 // other validated paths are served directly.
 
@@ -181,15 +259,12 @@ pub(in crate::server) async fn serve_board_media(
         let media_path = media_path.clone();
         move || -> Result<(bool, BoardMediaTarget)> {
             let conn = pool.get()?;
-            let board = db::get_board_by_short(&conn, &board_short)?
-                .ok_or_else(|| AppError::NotFound(format!("Board /{board_short}/ not found")))?;
-            // Public/post-password boards and valid unlock cookies already grant
-            // viewing. Only a remaining password gate needs a session lookup.
-            if !can_view_board(&board, false, access_cookie.as_deref())
-                && !super::posting::is_admin_session(&conn, admin_session_id.as_deref())
-            {
-                return Err(AppError::Forbidden("Board access denied".to_owned()));
-            }
+            let board = authorize_media(
+                &conn,
+                &board_short,
+                admin_session_id.as_deref(),
+                access_cookie.as_deref(),
+            )?;
             let is_protected_board = board.access_mode.requires_view_password();
             // Release the pooled connection before the synchronous path checks.
             drop(conn);
