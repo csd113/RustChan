@@ -1245,8 +1245,13 @@ impl Config {
             }
             drop(std::fs::remove_file(probe));
         }
-        // Fail startup before Tor bootstrap when its private directories are unusable.
+        // Fail before workers start if Arti's paths or stream limit are unusable.
         if self.enable_tor_support {
+            anyhow::ensure!(
+                self.tor_max_concurrent_streams <= tokio::sync::Semaphore::MAX_PERMITS,
+                "CONFIG ERROR: tor_max_concurrent_streams exceeds the runtime limit of {}",
+                tokio::sync::Semaphore::MAX_PERMITS
+            );
             for dir in [runtime_tor_state_dir(), runtime_tor_cache_dir()] {
                 ensure_private_dir(&dir).map_err(|e| {
                     anyhow::anyhow!("CONFIG ERROR: cannot create Tor dir {}: {e}", dir.display())

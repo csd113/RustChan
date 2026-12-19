@@ -42,7 +42,7 @@ pub(super) async fn supervise(
     state: &AppState,
     mut listener_tasks: JoinSet<listeners::ListenerTaskResult>,
     worker_handles: Vec<JoinHandle<()>>,
-    tor_handle: Option<JoinHandle<()>>,
+    tor_handle: Option<crate::detect::TorTask>,
     mut background_tasks: JoinSet<()>,
     console_operations: ConsoleOperations,
 ) -> anyhow::Result<()> {
@@ -65,12 +65,8 @@ pub(super) async fn supervise(
             handle.abort();
         }
     }
-    if let Some(mut handle) = tor_handle
-        && tokio::time::timeout_at(deadline, &mut handle)
-            .await
-            .is_err()
-    {
-        handle.abort();
+    if let Some(tor) = tor_handle {
+        tor.finish(deadline).await;
     }
     let drain = async { while background_tasks.join_next().await.is_some() {} };
     if tokio::time::timeout_at(deadline, drain).await.is_err() {

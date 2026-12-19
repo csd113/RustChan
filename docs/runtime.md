@@ -66,6 +66,24 @@ library callers. Explicit targets such as `server` remain unchanged.
    checkpoint if admitted blocking console writes cannot drain. The
    binary then bounds Tokio shutdown at 10 seconds and flushes logs.
 
+## Tor task ownership
+
+When Tor is enabled, `detect::tor` owns one Arti client and onion service per
+attempt. The supervisor keeps the stream limit and proxy tasks across attempts.
+Active streams retain their individual loopback identities until they close.
+Cancellation interrupts the initial delay and asynchronous bootstrap and
+retry waits. A synchronous cache read can still finish. RustChan checks for
+cancellation before launching and advertising the service. Shutdown stops
+new streams and clears the advertised address. After HTTP drains, the server
+closes and joins remaining proxies within the shared shutdown deadline.
+
+The client uses `runtime/tor/cache` for directory data and `runtime/tor/state`
+for persistent state. The `keystore` inside that state directory holds the
+onion identity. Local HTTP readiness, an available address, Arti publication
+status and a successful request from another client are separate observations.
+
+## Applying the boundaries
+
 For RustPost, follow the same direction using its own service types and
 data paths. Keep configuration, status and errors local to each application.
 Share a design only where the lifetimes and failure semantics agree.

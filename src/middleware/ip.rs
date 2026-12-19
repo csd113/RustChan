@@ -114,7 +114,7 @@ fn resolved_client_ip(
     enable_tor_support: bool,
 ) -> String {
     if let Some(token) = crate::detect::tor_stream_token_identity(peer, enable_tor_support) {
-        return token;
+        return token.to_string();
     }
 
     if let Some(ip) =

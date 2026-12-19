@@ -238,37 +238,30 @@ async fn onion_location_middleware(
         return next.run(req).await;
     }
 
-    // Read the onion address under a short-lived read lock before await.
-    let maybe_addr = state.status.onion_address.read().await.clone();
-    let request_host = req
-        .headers()
-        .get(header::HOST)
-        .and_then(|value| value.to_str().ok())
-        .and_then(parse_authority_host);
-
+    // Hold only the original header across dispatch. Assets, JSON and media
+    // never need an address snapshot or a parsed authority.
+    let request_host = req.headers().get(header::HOST).cloned();
     let mut resp = next.run(req).await;
+    let is_html = resp
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .is_some_and(|ct| ct.contains("text/html"));
 
-    if let Some(addr) = maybe_addr {
-        // Only inject on HTML responses — static assets, JSON, and media do
-        // not benefit from the header and it adds noise to every response.
-        let is_html = resp
-            .headers()
-            .get(header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .is_some_and(|ct| ct.contains("text/html"));
-
-        let already_on_onion = request_host
-            .as_deref()
-            .is_some_and(|host| host.eq_ignore_ascii_case(&addr));
-
-        if is_html
-            && !already_on_onion
-            && let Ok(val) = header::HeaderValue::from_str(&format!("http://{addr}"))
-        {
-            let _previous_value = resp
-                .headers_mut()
-                .insert(header::HeaderName::from_static("onion-location"), val);
-        }
+    // Read the current endpoint after dispatch, without cloning its string
+    // or holding a lock over any subsequent await.
+    if is_html
+        && let Some(addr) = state.status.onion_address.read().await.as_deref()
+        && !request_host
+            .as_ref()
+            .and_then(|value| value.to_str().ok())
+            .and_then(|value| value.parse::<axum::http::uri::Authority>().ok())
+            .is_some_and(|authority| authority.host().eq_ignore_ascii_case(addr))
+        && let Ok(val) = header::HeaderValue::from_str(&format!("http://{addr}"))
+    {
+        let _previous_value = resp
+            .headers_mut()
+            .insert(header::HeaderName::from_static("onion-location"), val);
     }
 
     resp

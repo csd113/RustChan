@@ -138,7 +138,6 @@ pub async fn run_server(port_override: Option<u16>) -> anyhow::Result<()> {
     let tor_handle = crate::detect::detect_tor(
         CONFIG.enable_tor_support,
         bind_port,
-        &data_dir,
         Arc::clone(&state.status.onion_address),
         worker_cancel.clone(),
     );

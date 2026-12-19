@@ -1,7 +1,9 @@
 //! Startup detection for optional tools and the in-process Tor service.
 
 mod tor;
-pub(crate) use tor::{TorPhase, TorStatus, detect_tor, tor_status, tor_stream_token_identity};
+pub(crate) use tor::{
+    TorPhase, TorStatus, TorTask, detect_tor, tor_status, tor_stream_token_identity,
+};
 
 use std::process::{Command, Stdio};
 use std::time::Duration;
