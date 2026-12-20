@@ -54,59 +54,6 @@ pub enum PlaceholderKind {
     Pdf,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Built-in PDF renderer used for supported first-page previews.
-pub enum PdfRenderer {
-    /// Pure-Rust Hayro PDF rasterizer.
-    Hayro,
-}
-
-impl PdfRenderer {
-    /// Return the renderer name used in maintenance reports.
-    #[must_use]
-    pub const fn binary_name(self) -> &'static str {
-        "hayro (Rust)"
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-/// Result of attempting to generate a PDF preview.
-pub enum PdfThumbnailOutcome {
-    /// A real first-page preview was generated.
-    Rendered {
-        /// Renderer that produced the preview.
-        renderer: PdfRenderer,
-    },
-    /// No renderer succeeded, so a static placeholder was written.
-    Placeholder,
-}
-
-/// Generate a thumbnail and return the actual path written.
-///
-/// Images, including animated WebP, use the Rust decoder and WebP encoder.
-/// Videos use `FFmpeg` only to extract a PNG frame, then the same Rust encoder.
-/// Failed video extraction writes a `.svg` sibling placeholder.
-///
-/// # Errors
-/// Returns an error if decoding or encoding fails without an available fallback,
-/// or if writing the fallback placeholder fails.
-pub fn generate_thumbnail(
-    input_path: &Path,
-    mime: &str,
-    output_path: &Path,
-    max_dim: u32,
-    ffmpeg_available: bool,
-) -> Result<PathBuf> {
-    generate_thumbnail_with_budget(
-        input_path,
-        mime,
-        output_path,
-        max_dim,
-        ffmpeg_available,
-        &ImageBudget::default(),
-    )
-}
-
 /// Generate a thumbnail using the upload's cooperative image budget.
 pub(super) fn generate_thumbnail_with_budget(
     input_path: &Path,
@@ -124,20 +71,7 @@ pub(super) fn generate_thumbnail_with_budget(
         m if m.starts_with("audio/") => write_placeholder(output_path, PlaceholderKind::Audio)
             .map(|()| output_path.to_path_buf()),
 
-        "application/pdf" => {
-            let placeholder_path = pdf_placeholder_output_path(output_path);
-            drop(std::fs::remove_file(output_path));
-            drop(std::fs::remove_file(&placeholder_path));
-            match pdf_first_page_thumbnail(input_path, output_path, max_dim) {
-                Ok(PdfThumbnailOutcome::Rendered { renderer: _ }) => Ok(output_path.to_path_buf()),
-                Ok(PdfThumbnailOutcome::Placeholder) => Ok(placeholder_path),
-                Err(error) => {
-                    drop(std::fs::remove_file(output_path));
-                    drop(std::fs::remove_file(&placeholder_path));
-                    Err(error)
-                }
-            }
-        }
+        "application/pdf" => pdf_first_page_thumbnail(input_path, output_path, max_dim),
 
         m if m.starts_with("video/") => {
             if ffmpeg_available {
@@ -288,27 +222,22 @@ fn pdf_first_page_thumbnail(
     input_path: &Path,
     output_path: &Path,
     max_dim: u32,
-) -> Result<PdfThumbnailOutcome> {
-    let result = render_pdf(input_path, output_path, max_dim);
-    match result {
-        Ok(()) => Ok(PdfThumbnailOutcome::Rendered {
-            renderer: PdfRenderer::Hayro,
-        }),
+) -> Result<PathBuf> {
+    let placeholder = output_path.with_extension("svg");
+    drop(std::fs::remove_file(output_path));
+    drop(std::fs::remove_file(&placeholder));
+    match super::pdf::render(input_path, output_path, max_dim) {
+        Ok(()) => Ok(output_path.to_path_buf()),
         Err(error) => {
             crate::logging::core_event!(warn, "media::thumbnail", %error, "PDF preview unavailable; using built-in generic thumbnail");
             drop(std::fs::remove_file(output_path));
-            write_placeholder(
-                &pdf_placeholder_output_path(output_path),
-                PlaceholderKind::Pdf,
-            )?;
-            Ok(PdfThumbnailOutcome::Placeholder)
+            write_placeholder(&placeholder, PlaceholderKind::Pdf).inspect_err(|_| {
+                drop(std::fs::remove_file(output_path));
+                drop(std::fs::remove_file(&placeholder));
+            })?;
+            Ok(placeholder)
         }
     }
-}
-
-/// Invoke the in-process PDF renderer.
-fn render_pdf(input_path: &Path, output_path: &Path, max_dim: u32) -> Result<()> {
-    super::pdf::render(input_path, output_path, max_dim)
 }
 
 /// Scale one dimension proportionally using widened integer arithmetic.
@@ -318,17 +247,6 @@ fn scaled_dimension(side: u32, max_dimension: u32, denominator: u32) -> u32 {
         .checked_div(u64::from(denominator.max(1)))
         .unwrap_or_else(|| u64::from(max_dimension));
     u32::try_from(scaled).unwrap_or(max_dimension)
-}
-
-/// Return the SVG fallback sibling for a requested PDF thumbnail path.
-fn pdf_placeholder_output_path(output_path: &Path) -> PathBuf {
-    output_path.with_extension("svg")
-}
-
-#[must_use]
-/// Report the built-in PDF renderer; no executable detection is needed.
-pub fn detect_pdf_renderers() -> Vec<PdfRenderer> {
-    vec![PdfRenderer::Hayro]
 }
 
 /// Select the extension for a thumbnail or its placeholder.

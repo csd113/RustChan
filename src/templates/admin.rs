@@ -441,8 +441,6 @@ pub struct AdminMediaDetectionView {
     pub av1_encoder: AdminDetectionStatus,
     /// VP9 and Opus pipeline detection state.
     pub vp9_pipeline: AdminDetectionStatus,
-    /// Selected PDF thumbnail executable, when available.
-    pub pdf_thumbnail_renderer: Option<String>,
 }
 
 /// Message displayed after an administrative action.

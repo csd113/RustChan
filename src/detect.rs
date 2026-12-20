@@ -5,9 +5,6 @@ pub(crate) use tor::{
     TorPhase, TorStatus, TorTask, detect_tor, tor_status, tor_stream_token_identity,
 };
 
-use std::process::{Command, Stdio};
-use std::time::Duration;
-
 /// Result of probing for a tool at startup.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ToolStatus {
@@ -39,9 +36,7 @@ impl WebmEncoderStatus {
 // ffmpeg
 /// Probes the configured `ffmpeg` executable and reports its status.
 pub(crate) fn detect_ffmpeg(require_ffmpeg: bool) -> ToolStatus {
-    let ok = probe_tool(&crate::config::CONFIG.ffmpeg_path);
-
-    if ok {
+    if crate::media::ffmpeg::detect_ffmpeg() {
         tracing::info!(target: "rustchan::detect", available = true, "ffmpeg detected — video thumbnails and transcoding enabled");
         ToolStatus::Available
     } else if require_ffmpeg {
@@ -69,44 +64,6 @@ pub(crate) fn detect_ffmpeg(require_ffmpeg: bool) -> ToolStatus {
         }
         ToolStatus::Missing
     }
-}
-
-/// Reports the built-in pure-Rust PDF preview renderer.
-#[must_use]
-pub(crate) fn detect_pdf_thumbnail_renderers() -> Vec<crate::media::thumbnail::PdfRenderer> {
-    crate::media::thumbnail::detect_pdf_renderers()
-}
-
-/// Probes an external tool using its conventional version argument.
-fn probe_tool(program: &str) -> bool {
-    probe_tool_with_args(program, &["-version"])
-}
-
-/// Probes an external tool with explicit arguments and a bounded timeout.
-fn probe_tool_with_args(program: &str, args: &[&str]) -> bool {
-    let mut command = Command::new(program);
-    let _configured = command
-        .args(args)
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    status_with_timeout(&mut command, Duration::from_secs(10))
-        .is_some_and(|status| status.success())
-}
-
-/// Waits for a child command up to `timeout`, terminating it on expiry.
-fn status_with_timeout(
-    command: &mut Command,
-    timeout: Duration,
-) -> Option<std::process::ExitStatus> {
-    crate::media::process::run_std_command_with_timeout(
-        command,
-        timeout,
-        "external tool probe",
-        || "failed to spawn external tool probe".to_owned(),
-        || "external tool probe I/O error".to_owned(),
-    )
-    .ok()
-    .map(|output| output.status)
 }
 
 /// Probe whether the detected ffmpeg has `libvpx-vp9` + `libopus` compiled in.

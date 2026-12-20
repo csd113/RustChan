@@ -524,17 +524,6 @@ pub fn probe_stream_kind(path: &Path) -> Result<StreamKind> {
     inspect(path).map(|info| info.kind)
 }
 
-/// Inspect the first video codec declaration without decoding a video frame.
-///
-/// # Errors
-/// Returns an error if container inspection fails or no video track exists.
-pub fn probe_video_codec(path: &str) -> Result<String> {
-    inspect(Path::new(path))?
-        .video_codec
-        .context("container has no video codec")
-        .map(str::to_owned)
-}
-
 /// Inspect the first audio codec declaration.
 ///
 /// # Errors

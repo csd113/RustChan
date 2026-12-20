@@ -25,8 +25,6 @@ pub(super) struct Capabilities {
     pub ffmpeg: bool,
     /// Separate video and audio encoder availability.
     pub webm: WebmEncoderStatus,
-    /// First supported PDF thumbnail backend.
-    pub pdf: Option<&'static str>,
 }
 
 /// Restore interrupted work before any task can observe live data.
@@ -329,14 +327,10 @@ pub(super) fn capabilities() -> anyhow::Result<Capabilities> {
     // WebM/AV1→VP9 re-encoding.  Checked independently so that a build missing
     // only these codecs still enables image conversion and thumbnail generation.
     let ffmpeg_webm_status = crate::detect::detect_webm_encoder(ffmpeg_available);
-    let pdf_thumbnail_renderers = crate::detect::detect_pdf_thumbnail_renderers();
 
     Ok(Capabilities {
         ffmpeg: ffmpeg_available,
         webm: ffmpeg_webm_status,
-        pdf: pdf_thumbnail_renderers
-            .first()
-            .map(|renderer| renderer.binary_name()),
     })
 }
 

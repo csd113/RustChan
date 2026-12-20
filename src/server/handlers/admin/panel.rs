@@ -94,7 +94,6 @@ struct AdminPanelSnapshot {
     ffmpeg_vp9_available: bool,
     ffmpeg_vp9_encoder_available: bool,
     ffmpeg_opus_available: bool,
-    pdf_thumbnail_renderer: Option<String>,
     backup_summary: BackupSummary,
     site_health: SiteHealthSnapshot,
     dashboard: AdminDashboardSummary,
@@ -293,7 +292,6 @@ struct MaintenanceDomainData {
     ffmpeg_vp9_available: bool,
     ffmpeg_vp9_encoder_available: bool,
     ffmpeg_opus_available: bool,
-    pdf_thumbnail_renderer: Option<String>,
 }
 
 fn load_overview_domain_data(full_backups: &[BackupInfo]) -> OverviewDomainData {
@@ -794,7 +792,6 @@ fn load_maintenance_domain_data(
         ffmpeg_vp9_available: state.ffmpeg_vp9_available,
         ffmpeg_vp9_encoder_available: state.ffmpeg_vp9_encoder_available,
         ffmpeg_opus_available: state.ffmpeg_opus_available,
-        pdf_thumbnail_renderer: state.pdf_thumbnail_renderer.map(str::to_owned),
     }
 }
 
@@ -873,7 +870,6 @@ fn load_admin_panel_snapshot(
             ffmpeg_vp9_available: maintenance_domain.ffmpeg_vp9_available,
             ffmpeg_vp9_encoder_available: maintenance_domain.ffmpeg_vp9_encoder_available,
             ffmpeg_opus_available: maintenance_domain.ffmpeg_opus_available,
-            pdf_thumbnail_renderer: maintenance_domain.pdf_thumbnail_renderer,
             backup_summary: overview_domain.backup_summary,
             site_health,
             dashboard,
@@ -1410,7 +1406,6 @@ fn render_admin_panel_from_snapshot(
                 } else {
                     crate::templates::AdminDetectionStatus::Missing
                 },
-                pdf_thumbnail_renderer: snapshot.pdf_thumbnail_renderer.clone(),
             },
         },
         tor_address,

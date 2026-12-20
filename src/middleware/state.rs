@@ -454,8 +454,6 @@ pub(crate) struct AppState {
     pub ffmpeg_vp9_encoder_available: bool,
     /// Whether `FFmpeg` supports `Opus` output.
     pub ffmpeg_opus_available: bool,
-    /// Name of the available PDF thumbnail renderer.
-    pub pdf_thumbnail_renderer: Option<&'static str>,
     /// Background media-processing job queue.
     pub job_queue: Arc<crate::workers::JobQueue>,
     /// Progress counters for the active backup.
