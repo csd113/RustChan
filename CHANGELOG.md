@@ -11,9 +11,36 @@ working branch and are not part of the latest published download.
   replies. Quotes work even when the post is off the page and JavaScript is off.
 - Browser setup loads a preset in one step. Review shows who can read and
   post on the first board and whether CAPTCHA is on.
-- Fixed periodic 503 responses when filesystem recovery had no work to do.
-- Board restores preserve secondary audio, post edit times, and upload limits.
-  Full restores refresh live site metadata even when administrators need to sign in again.
+- Choose **Read** to open a Markdown attachment up to 128 KiB in a separate
+  reader. The reader and the original download both require board access.
+- The built-in Tor service tracks active connections across reconnects and
+  respects shutdown requests during startup.
+- Updated Serde to 1.0.230 and serde_json to 1.0.157.
+
+## RustChan 1.8.1
+
+- Fixed periodic “503 Service Unavailable” responses when background file recovery
+  had nothing to do. Recovery can still briefly pause new requests to finish
+  pending work safely.
+- Kept User Preferences in the bottom-right corner, including on catalog pages,
+  so the control stays in the same place as you browse.
+- Updated the built-in Tor client to Arti 2.9.0 and adopted its upstream SQLite
+  support. Tor settings and defaults are unchanged.
+- Updated the SQLite bindings and connection pool, along with the SHA-2 and
+  Curve25519 libraries. Moved the code to Rust 2024 without changing the minimum
+  supported Rust version.
+- Board backups now preserve secondary audio, post edit times, and per-board
+  upload limits. This also applies when restoring a board from a full backup.
+  Older backups still work when those fields are missing.
+- Full restores refresh the site's public details as soon as the restore
+  finishes, even if the administrator needs to sign in again. Saved backup
+  listings and restores now use the same checks for archive metadata.
+
+### Before you upgrade
+
+Stop RustChan, back up the complete data directory and the old executable,
+then replace only the executable and keep the same data path. See the
+[upgrade guide](https://github.com/csd113/RustChan/blob/main/docs/software-updates.md).
 
 ## RustChan 1.8.0
 
