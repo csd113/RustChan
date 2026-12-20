@@ -17,7 +17,7 @@ pub struct AcmeAcceptor {
 
 impl AcmeAcceptor {
     #[cfg(any(feature = "ring", feature = "aws-lc-rs"))]
-    #[deprecated(note = "please use high-level API via `AcmeState::incoming()` instead or refer to updated low-level API examples")]
+    #[deprecated(note = "low-level API deprecated upstream")]
     pub(crate) fn new(resolver: Arc<ResolvesServerCertAcme>) -> Self {
         let mut config = ServerConfig::builder_with_provider(crypto_provider().into())
             .with_safe_default_protocol_versions()

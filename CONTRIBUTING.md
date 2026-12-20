@@ -125,8 +125,8 @@ See [runtime ownership](docs/runtime.md) for the CLI, library and server boundar
 The workspace lint tables in [Cargo.toml](Cargo.toml) define Rust/Clippy policy;
 unsafe Rust is forbidden. New workspace packages inherit it with
 `[lints] workspace = true`. Keep lint exceptions narrow with a reason at the
-code. The patched AAC crate in `vendor/` is outside the workspace and retains
-its upstream lint configuration. Review dependency exceptions in [deny.toml](deny.toml).
+code. Both patched crates in `vendor/` are outside the workspace and retain
+their upstream lint configuration. Review dependency exceptions in [deny.toml](deny.toml).
 
 Treat posts, uploads, archives, paths, cookies, headers, configuration, environment
 variables, and databases as untrusted. Validate them before changing files,
@@ -180,4 +180,5 @@ promise anonymity, perfect security, availability, or legal compliance.
 ## License
 
 Contributions are provided under RustChan's [MIT license](LICENSE). Preserve
-third-party licenses and [vendored patch provenance](vendor/symphonia-codec-aac/RUSTCHAN-PATCH.md).
+third-party licenses and the provenance of the [AAC](vendor/symphonia-codec-aac/RUSTCHAN-PATCH.md)
+and [ACME](vendor/rustls-acme/RUSTCHAN-PATCH.md) patches.

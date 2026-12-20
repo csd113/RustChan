@@ -1,14 +1,12 @@
 use crate::acceptor::AcmeAcceptor;
-use crate::acme::{Account, AcmeError, Auth, AuthStatus, Directory, Identifier, Order, OrderStatus, ACME_TLS_ALPN_NAME};
-use crate::{any_ecdsa_type, crypto_provider, AcmeConfig, Incoming, ResolvesServerCertAcme, UseChallenge};
+use crate::acme::{Account, AcmeError, Auth, AuthStatus, Directory, Identifier, Order, OrderStatus};
+use crate::{any_ecdsa_type, AcmeConfig, ResolvesServerCertAcme};
 use async_io::Timer;
 use core::fmt;
 use futures::prelude::*;
 use futures::ready;
 use futures_rustls::pki_types::{CertificateDer as RustlsCertificate, PrivateKeyDer, PrivatePkcs8KeyDer};
-use futures_rustls::rustls::crypto::CryptoProvider;
 use futures_rustls::rustls::sign::CertifiedKey;
-use futures_rustls::rustls::ServerConfig;
 use rcgen::{CertificateParams, DistinguishedName, KeyPair, PKCS_ECDSA_P256_SHA256};
 use std::convert::Infallible;
 use std::fmt::Debug;
@@ -20,11 +18,6 @@ use std::time::Duration;
 use thiserror::Error;
 use time::OffsetDateTime;
 use x509_parser::parse_x509_certificate;
-
-#[cfg(doc)]
-use crate::is_tls_alpn_challenge;
-#[cfg(doc)]
-use crate::rustls;
 
 #[allow(clippy::type_complexity)]
 pub struct AcmeState<EC: Debug = Infallible, EA: Debug = EC> {
@@ -103,85 +96,16 @@ pub enum CertParseError {
 }
 
 impl<EC: 'static + Debug, EA: 'static + Debug> AcmeState<EC, EA> {
-    pub fn incoming<TCP: AsyncRead + AsyncWrite + Unpin, ETCP, ITCP: Stream<Item = Result<TCP, ETCP>> + Unpin>(
-        self,
-        tcp_incoming: ITCP,
-        alpn_protocols: Vec<Vec<u8>>,
-    ) -> Incoming<TCP, ETCP, ITCP, EC, EA> {
-        #[allow(deprecated)]
-        let acceptor = self.acceptor();
-        Incoming::new(tcp_incoming, self, acceptor, alpn_protocols)
-    }
-    #[deprecated(note = "please use high-level API via `AcmeState::incoming()` instead or refer to updated low-level API examples")]
+    #[deprecated(note = "low-level API deprecated upstream")]
     #[allow(deprecated)]
     pub fn acceptor(&self) -> AcmeAcceptor {
         AcmeAcceptor::new(self.resolver())
-    }
-    #[cfg(feature = "tokio")]
-    pub fn tokio_incoming<
-        TokioTCP: tokio::io::AsyncRead + tokio::io::AsyncWrite + Unpin,
-        ETCP,
-        TokioITCP: Stream<Item = Result<TokioTCP, ETCP>> + Unpin,
-    >(
-        self,
-        tcp_incoming: TokioITCP,
-        alpn_protocols: Vec<Vec<u8>>,
-    ) -> crate::tokio::TokioIncoming<
-        tokio_util::compat::Compat<TokioTCP>,
-        ETCP,
-        crate::tokio::TokioIncomingTcpWrapper<TokioTCP, ETCP, TokioITCP>,
-        EC,
-        EA,
-    > {
-        let tcp_incoming = crate::tokio::TokioIncomingTcpWrapper::from(tcp_incoming);
-        crate::tokio::TokioIncoming::from(self.incoming(tcp_incoming, alpn_protocols))
-    }
-    #[cfg(feature = "axum")]
-    pub fn axum_acceptor(&self, rustls_config: Arc<ServerConfig>) -> crate::axum::AxumAcceptor {
-        #[allow(deprecated)]
-        crate::axum::AxumAcceptor::new(self.acceptor(), rustls_config)
-    }
-
-    #[cfg(feature = "tower")]
-    pub fn http01_challenge_tower_service(&self) -> crate::tower::TowerHttp01ChallengeService {
-        crate::tower::TowerHttp01ChallengeService(self.resolver.clone())
     }
 
     pub fn resolver(&self) -> Arc<ResolvesServerCertAcme> {
         self.resolver.clone()
     }
 
-    /// Creates a [rustls::ServerConfig] for TLS-ALPN-01 challenge connections. Use this if [is_tls_alpn_challenge] returns `true`.
-    #[cfg(any(feature = "ring", feature = "aws-lc-rs"))]
-    pub fn challenge_rustls_config(&self) -> Arc<ServerConfig> {
-        self.challenge_rustls_config_with_provider(crypto_provider().into())
-    }
-    /// Same as [AcmeState::challenge_rustls_config], with a specific [CryptoProvider].
-    pub fn challenge_rustls_config_with_provider(&self, provider: Arc<CryptoProvider>) -> Arc<ServerConfig> {
-        let mut rustls_config = ServerConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_cert_resolver(self.resolver());
-        rustls_config.alpn_protocols.push(ACME_TLS_ALPN_NAME.to_vec());
-        Arc::new(rustls_config)
-    }
-    /// Creates a default [rustls::ServerConfig] for accepting regular tls connections. Use this if [is_tls_alpn_challenge] returns `false`.
-    /// If you need a [rustls::ServerConfig], which uses the certificates acquired by this [AcmeState],
-    /// you may build your own using the output of [AcmeState::resolver].
-    #[cfg(any(feature = "ring", feature = "aws-lc-rs"))]
-    pub fn default_rustls_config(&self) -> Arc<ServerConfig> {
-        self.default_rustls_config_with_provider(crypto_provider().into())
-    }
-    /// Same as [AcmeState::default_rustls_config], with a specific [CryptoProvider].
-    pub fn default_rustls_config_with_provider(&self, provider: Arc<CryptoProvider>) -> Arc<ServerConfig> {
-        let rustls_config = ServerConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()
-            .unwrap()
-            .with_no_client_auth()
-            .with_cert_resolver(self.resolver());
-        Arc::new(rustls_config)
-    }
     pub fn new(config: AcmeConfig<EC, EA>) -> Self {
         let config = Arc::new(config);
         Self {
@@ -308,18 +232,8 @@ impl<EC: 'static + Debug, EA: 'static + Debug> AcmeState<EC, EA> {
             AuthStatus::Pending => {
                 let Identifier::Dns(domain) = auth.identifier;
                 log::info!("trigger challenge for {}", domain);
-                let challenge = match config.challenge_type {
-                    UseChallenge::Http01 => {
-                        let (challenge, key_auth) = account.http_01(&auth.challenges)?;
-                        resolver.set_http_01_challenge_data(challenge.token.clone(), key_auth);
-                        challenge
-                    }
-                    UseChallenge::TlsAlpn01 => {
-                        let (challenge, auth_key) = account.tls_alpn_01(&auth.challenges, domain.clone())?;
-                        resolver.set_tls_alpn_01_challenge_data(domain.clone(), Arc::new(auth_key));
-                        challenge
-                    }
-                };
+                let (challenge, auth_key) = account.tls_alpn_01(&auth.challenges, domain.clone())?;
+                resolver.set_tls_alpn_01_challenge_data(domain.clone(), Arc::new(auth_key));
                 account.challenge(&config.client_config, &challenge.url).await?;
                 (domain, challenge.url.clone())
             }

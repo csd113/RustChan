@@ -19,9 +19,9 @@ struct Inner {
 }
 
 #[derive(Debug)]
-enum ChallengeData {
-    TlsAlpn01 { sni: String, cert: Arc<CertifiedKey> },
-    Http01 { token: String, key_auth: String },
+struct ChallengeData {
+    sni: String,
+    cert: Arc<CertifiedKey>,
 }
 
 impl ResolvesServerCertAcme {
@@ -37,25 +37,10 @@ impl ResolvesServerCertAcme {
         self.inner.lock().unwrap().cert = Some(cert);
     }
     pub(crate) fn set_tls_alpn_01_challenge_data(&self, domain: String, cert: Arc<CertifiedKey>) {
-        self.inner.lock().unwrap().challenge_data = Some(ChallengeData::TlsAlpn01 { sni: domain, cert });
-    }
-    pub(crate) fn set_http_01_challenge_data(&self, token: String, key_auth: String) {
-        self.inner.lock().unwrap().challenge_data = Some(ChallengeData::Http01 { token, key_auth })
+        self.inner.lock().unwrap().challenge_data = Some(ChallengeData { sni: domain, cert });
     }
     pub(crate) fn clear_challenge_data(&self) {
         self.inner.lock().unwrap().challenge_data = None;
-    }
-    pub fn get_http_01_key_auth(&self, challenge_token: &str) -> Option<String> {
-        match &self.inner.lock().unwrap().challenge_data {
-            Some(ChallengeData::Http01 { token, key_auth }) => {
-                if token == challenge_token {
-                    Some(key_auth.clone())
-                } else {
-                    None
-                }
-            }
-            _ => None,
-        }
     }
 }
 
@@ -69,14 +54,14 @@ impl ResolvesServerCert for ResolvesServerCertAcme {
                     None
                 }
                 Some(domain) => match &self.inner.lock().unwrap().challenge_data {
-                    Some(ChallengeData::TlsAlpn01 { sni, cert }) => {
+                    Some(ChallengeData { sni, cert }) => {
                         if sni == domain {
                             Some(cert.clone())
                         } else {
                             None
                         }
                     }
-                    _ => None,
+                    None => None,
                 },
             }
         } else {
