@@ -94,21 +94,6 @@ pub fn classify_upload_mime(
     refine_probe_mime(input_path, &detected)
 }
 
-/// Save and process a primary upload from an already-streamed temporary file.
-///
-/// # Errors
-/// Returns an error if MIME detection, policy validation, media processing,
-/// disk-space checks, or the final filesystem write fails.
-pub fn save_upload_from_path(
-    input_path: &Path,
-    sniff_bytes: &[u8],
-    original_size: usize,
-    options: &SaveUploadOptions<'_>,
-) -> Result<UploadedFile> {
-    let validated = validate_upload_for_storage(input_path, sniff_bytes, original_size, options)?;
-    save_validated_upload_from_path(validated, options)
-}
-
 /// Saves an upload represented by a token produced by full content validation.
 ///
 /// Consuming the opaque token prevents the posting path from accidentally
