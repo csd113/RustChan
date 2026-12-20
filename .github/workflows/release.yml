@@ -1,18 +1,15 @@
 name: Release
-run-name: Release ${{ github.event_name == 'workflow_dispatch' && 'v1.8.0 retry' || github.ref_name }}
 
 on:
   push:
     tags:
       - "v*"
-  # Retry the existing immutable v1.8.0 candidate using the corrected main workflow.
-  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: release-${{ github.event_name == 'workflow_dispatch' && 'refs/tags/v1.8.0' || github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 
 env:
@@ -38,36 +35,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          case "$GITHUB_EVENT_NAME" in
-            push)
-              [[ "$GITHUB_REF" == refs/tags/v* ]]
-              tag="$GITHUB_REF_NAME"
-              ;;
-            workflow_dispatch)
-              if [[ "$GITHUB_REPOSITORY" != csd113/RustChan ||
-                    "$GITHUB_REF" != refs/heads/main ||
-                    "$GITHUB_REF_PROTECTED" != true ]]; then
-                echo "The v1.8.0 retry must run from protected csd113/RustChan main" >&2
-                exit 1
-              fi
-              tag=v1.8.0
-              ;;
-            *) exit 1 ;;
-          esac
-          [[ "$tag" =~ ^v[0-9A-Za-z._-]+$ ]]
+          tag="$GITHUB_REF_NAME"
           ref="refs/tags/$tag"
+          if [[ "$GITHUB_EVENT_NAME" != push || "$GITHUB_REF" != "$ref" || ! "$tag" =~ ^v[0-9A-Za-z._-]+$ ]]; then
+            echo "Expected a version tag push" >&2
+            exit 1
+          fi
           refs="$(git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}")"
           tag_object="$(awk -v ref="$ref" '$2 == ref {print $1}' <<< "$refs")"
           sha="$(awk -v ref="$ref^{}" '$2 == ref {print $1}' <<< "$refs")"
           sha="${sha:-$tag_object}"
-          [[ "$tag_object" =~ ^[0-9a-f]{40}$ && "$sha" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            if [[ "$tag_object" != a7a8132c0551831e6e87fe016b054ae3cee2499c ||
-                  "$sha" != d890ad2609a06d276f1bc67b0544089f4d0d96c5 ]]; then
-              echo "The original v1.8.0 tag object or candidate commit no longer matches" >&2
-              exit 1
-            fi
-          elif [[ "$sha" != "$GITHUB_SHA" && "$tag_object" != "$GITHUB_SHA" ]]; then
+          [[ "$tag_object" =~ ^[0-9a-f]{40}$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 1
+          if [[ "$sha" != "$GITHUB_SHA" && "$tag_object" != "$GITHUB_SHA" ]]; then
             echo "Release tag no longer matches the triggering tag push" >&2
             exit 1
           fi
@@ -78,7 +57,6 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.candidate.outputs.sha }}
-          fetch-depth: ${{ github.event_name == 'workflow_dispatch' && '0' || '1' }}
           persist-credentials: false
 
       - name: Verify pinned candidate checkout
@@ -88,9 +66,6 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$CANDIDATE_SHA" ]]
-          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then
-            git merge-base --is-ancestor "$CANDIDATE_SHA" "$GITHUB_SHA"
-          fi
 
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
@@ -405,7 +380,7 @@ jobs:
           refs="$(git ls-remote --exit-code --tags "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$ref" "$ref^{}")"
           tag_object="$(awk -v ref="$ref" '$2 == ref {print $1}' <<< "$refs")"
           sha="$(awk -v ref="$ref^{}" '$2 == ref {print $1}' <<< "$refs")"
-          [[ "$tag_object" == "$TAG_OBJECT" && "${sha:-$tag_object}" == "$CANDIDATE_SHA" ]]
+          [[ "$tag_object" == "$TAG_OBJECT" && "${sha:-$tag_object}" == "$CANDIDATE_SHA" ]] || exit 1
           [[ "$(git rev-parse HEAD)" == "$CANDIDATE_SHA" ]]
 
       - name: Prepare draft GitHub Release
