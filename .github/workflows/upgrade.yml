@@ -4,10 +4,6 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      release_artifacts:
-        description: Test the exact archives built by the calling release workflow
-        type: boolean
-        default: false
       candidate_sha:
         description: Exact candidate commit used to build the release archives
         type: string
@@ -17,13 +13,14 @@ permissions:
   contents: read
 
 env:
+  BASELINE_VERSION: "1.8.1"
   CARGO_INCREMENTAL: 0
   CARGO_NET_RETRY: 10
   RUST_BACKTRACE: 1
 
 jobs:
   upgrade:
-    name: Upgrade 1.7.1 (${{ matrix.asset }})
+    name: Upgrade and rollback (${{ matrix.asset }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     defaults:
@@ -36,26 +33,26 @@ jobs:
           - target: x86_64-apple-darwin
             runner: macos-15-intel
             asset: macos-intel
-            old_sha256: source
+            baseline_sha256: b65992dfd429b125398174c45e3035ec5de82f541c665abe33f1e3441ac2cd87
           - target: aarch64-apple-darwin
             runner: macos-15
             asset: macos-apple-silicon
-            old_sha256: ca42bb5ee8b282da4422111a6046c45c92278ce7569631bd86f0909669bf2210
+            baseline_sha256: 0cdea613274ac1226dbc1b167c8879b332a0f1a697872b70a930f44ad774098d
           - target: x86_64-unknown-linux-gnu
             runner: ubuntu-24.04
             asset: linux-x86_64
-            old_sha256: 40715ed3eabbf4e180d9c1649d04a9b7a6a44cee625cabb98fc1d1aeedc8548b
+            baseline_sha256: 60799a9fd801d74d7f76205affc8e40ba5dbf1390033526532006354e73a78a8
           - target: aarch64-unknown-linux-gnu
             runner: ubuntu-24.04-arm
             asset: linux-arm64
-            old_sha256: d0b148e40b8323af2ad8f75fdc1392f4e97c91f8d22c7b1d33c7ac02cfc43a09
+            baseline_sha256: a359a7aa39690061f234f62255af787035fb5304a3dc0b8a7d1ad79a4dbe6e7b
           - target: x86_64-pc-windows-msvc
             runner: windows-latest
             asset: windows-x86_64
-            old_sha256: 2a4609a3684b7c822c72fef66d2c28ba5be79501233a7d4df43b90713ed4cd14
+            baseline_sha256: 1d3bf7dc1b0ca5d909f42fac6a163a2eb70534325de391cd7aa271753d90f266
     steps:
       - name: Require a pinned candidate for release archives
-        if: inputs.release_artifacts
+        if: github.event_name != 'workflow_dispatch'
         env:
           CANDIDATE_SHA: ${{ inputs.candidate_sha }}
         run: |
@@ -68,102 +65,74 @@ jobs:
           persist-credentials: false
 
       - name: Install Rust toolchain
+        if: github.event_name == 'workflow_dispatch'
         uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           toolchain: 1.100.1
           targets: ${{ matrix.target }}
 
       - name: Cache Rust artifacts
+        if: github.event_name == 'workflow_dispatch'
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           shared-key: binary-upgrade
           key: ${{ matrix.target }}
           cache-on-failure: true
 
-      - name: Check strict upgrade verifier contract
-        run: python3 tools/upgrade/binary_upgrade_contract.py
-
       - name: Build candidate for pre-release validation
-        if: ${{ !inputs.release_artifacts }}
+        if: github.event_name == 'workflow_dispatch'
         run: cargo build --locked --release --target ${{ matrix.target }}
 
       - name: Download exact release archive
-        if: ${{ inputs.release_artifacts }}
+        if: github.event_name != 'workflow_dispatch'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: rustchan-cli-${{ matrix.asset }}
           path: ${{ runner.temp }}/candidate-artifact
 
-      - name: Prepare candidate executable
+      - name: Prepare candidate and checksum-pinned baseline
         env:
-          FROM_ARCHIVE: ${{ inputs.release_artifacts }}
+          ASSET: ${{ matrix.asset }}
           TARGET: ${{ matrix.target }}
+          EXPECTED_SHA256: ${{ matrix.baseline_sha256 }}
         run: |
           python3 - <<'PY'
-          import os, pathlib, shutil, zipfile
+          import hashlib, io, os, pathlib, shutil, urllib.request, zipfile
+
           root = pathlib.Path(os.environ["RUNNER_TEMP"])
           executable = "rustchan-cli.exe" if os.name == "nt" else "rustchan-cli"
-          destination = root / "candidate" / executable
-          destination.parent.mkdir()
-          if os.environ["FROM_ARCHIVE"] == "true":
+          limit = 256 * 1024 * 1024
+
+          def install(source, directory):
+              with zipfile.ZipFile(source) as archive:
+                  entries = [item for item in archive.infolist()
+                             if pathlib.PurePosixPath(item.filename).name == executable]
+                  if len(entries) != 1 or not 0 < entries[0].file_size <= limit:
+                      raise SystemExit("invalid " + directory + " executable entry")
+                  binary = archive.read(entries[0])
+              destination = root / directory / executable
+              destination.parent.mkdir()
+              destination.write_bytes(binary)
+              destination.chmod(0o755)
+
+          if os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              candidate = root / "candidate" / executable
+              candidate.parent.mkdir()
+              shutil.copy2(pathlib.Path("target") / os.environ["TARGET"] / "release" / executable, candidate)
+          else:
               archives = list((root / "candidate-artifact").glob("*.zip"))
               if len(archives) != 1:
                   raise SystemExit("expected one candidate archive")
-              with zipfile.ZipFile(archives[0]) as archive:
-                  entries = [item for item in archive.infolist() if pathlib.PurePosixPath(item.filename).name == executable]
-                  if len(entries) != 1 or entries[0].file_size > 256 * 1024 * 1024:
-                      raise SystemExit("invalid candidate executable entry")
-                  destination.write_bytes(archive.read(entries[0]))
-          else:
-              shutil.copy2(pathlib.Path("target") / os.environ["TARGET"] / "release" / executable, destination)
-          destination.chmod(0o755)
-          PY
+              install(archives[0], "candidate")
 
-      - name: Checkout exact 1.7.1 source for Intel Mac baseline
-        if: matrix.old_sha256 == 'source'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: 57bc576d413049161d83fa86907a95bb02c8567e
-          path: old171
-          persist-credentials: false
-
-      - name: Install historical toolchain for the Intel Mac 1.7.1 baseline
-        if: matrix.old_sha256 == 'source'
-        run: rustup toolchain install 1.99.1 --profile minimal --target x86_64-apple-darwin --no-self-update
-
-      - name: Build reproducible Intel Mac 1.7.1 source baseline
-        if: matrix.old_sha256 == 'source'
-        env:
-          CARGO_TARGET_DIR: ${{ github.workspace }}/target
-        run: |
-          cargo +1.99.1 build --locked --release --manifest-path old171/Cargo.toml --target x86_64-apple-darwin
-          mkdir -p "$RUNNER_TEMP/old171"
-          cp target/x86_64-apple-darwin/release/rustchan-cli "$RUNNER_TEMP/old171/rustchan-cli"
-          git -C old171 rev-parse HEAD
-
-      - name: Fetch checksum-pinned official 1.7.1 baseline
-        if: matrix.old_sha256 != 'source'
-        env:
-          ASSET: ${{ matrix.asset }}
-          EXPECTED_SHA256: ${{ matrix.old_sha256 }}
-        run: |
-          python3 - <<'PY'
-          import hashlib, io, os, pathlib, urllib.request, zipfile
-          name = "rustchan-cli-v1.7.1-" + os.environ["ASSET"] + ".zip"
-          url = "https://github.com/csd113/RustChan/releases/download/v1.7.1/" + name
+          tag = "v" + os.environ["BASELINE_VERSION"]
+          name = "rustchan-cli-" + tag + "-" + os.environ["ASSET"] + ".zip"
+          url = "https://github.com/csd113/RustChan/releases/download/" + tag + "/" + name
           with urllib.request.urlopen(url, timeout=60) as response:
-              data = response.read(256 * 1024 * 1024 + 1)
-          if len(data) > 256 * 1024 * 1024 or hashlib.sha256(data).hexdigest() != os.environ["EXPECTED_SHA256"]:
+              data = response.read(limit + 1)
+          if len(data) > limit or hashlib.sha256(data).hexdigest() != os.environ["EXPECTED_SHA256"]:
               raise SystemExit("official baseline checksum mismatch")
-          executable = "rustchan-cli.exe" if os.name == "nt" else "rustchan-cli"
-          destination = pathlib.Path(os.environ["RUNNER_TEMP"]) / "old171" / executable
-          destination.parent.mkdir()
-          with zipfile.ZipFile(io.BytesIO(data)) as archive:
-              entries = [item for item in archive.infolist() if pathlib.PurePosixPath(item.filename).name == executable]
-              if len(entries) != 1 or entries[0].file_size > 256 * 1024 * 1024:
-                  raise SystemExit("invalid baseline executable entry")
-              destination.write_bytes(archive.read(entries[0]))
-          destination.chmod(0o755)
+          install(io.BytesIO(data), "baseline")
           print(name + " SHA256 " + os.environ["EXPECTED_SHA256"])
           PY
 
@@ -173,13 +142,13 @@ jobs:
         run: |
           executable=rustchan-cli
           if [[ "$TARGET" == *windows* ]]; then executable=rustchan-cli.exe; fi
-          file "$RUNNER_TEMP/candidate/$executable" "$RUNNER_TEMP/old171/$executable"
+          file "$RUNNER_TEMP/candidate/$executable" "$RUNNER_TEMP/baseline/$executable"
           "$RUNNER_TEMP/candidate/$executable" --version
-          "$RUNNER_TEMP/old171/$executable" --version
+          "$RUNNER_TEMP/baseline/$executable" --version
           if [[ "$TARGET" == *apple-darwin ]]; then
             if [[ "$TARGET" == x86_64-* ]]; then arch=x86_64; else arch=arm64; fi
             lipo "$RUNNER_TEMP/candidate/rustchan-cli" -verify_arch "$arch"
-            lipo "$RUNNER_TEMP/old171/rustchan-cli" -verify_arch "$arch"
+            lipo "$RUNNER_TEMP/baseline/rustchan-cli" -verify_arch "$arch"
             xcrun vtool -show-build "$RUNNER_TEMP/candidate/rustchan-cli"
           fi
 
@@ -188,15 +157,14 @@ jobs:
           TARGET: ${{ matrix.target }}
         run: |
           version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
-          context=()
           executable=rustchan-cli
           if [[ "$TARGET" == *windows* ]]; then executable=rustchan-cli.exe; fi
-          if [[ "$TARGET" == *linux* ]]; then context=(--managed-linux-baseline); fi
           python3 tools/upgrade/binary_upgrade.py \
-            --old-bin "$RUNNER_TEMP/old171/$executable" \
+            --old-bin "$RUNNER_TEMP/baseline/$executable" \
+            --baseline-version "$BASELINE_VERSION" \
             --new-bin "$RUNNER_TEMP/candidate/$executable" \
             --expected-version "$version" \
-            --output "$RUNNER_TEMP/upgrade-evidence" "${context[@]}"
+            --output "$RUNNER_TEMP/upgrade-evidence"
 
       - name: Preserve concise verification evidence
         if: always()

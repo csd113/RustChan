@@ -103,16 +103,20 @@ python3 tools/check_local_tooling.py
 
 ### Binary-upgrade validation
 
-The release workflow and separately dispatched
-[upgrade workflow](.github/workflows/upgrade.yml) run
-[`tools/upgrade/binary_upgrade.py`](tools/upgrade/binary_upgrade.py) against
-disposable 1.7.1 installations. This slower gate is separate from normal push CI
-and Cargo tests. Follow that workflow's inputs; do not use a live installation.
+The [release workflow](.github/workflows/release.yml) sends all five native
+archives to the [upgrade workflow](.github/workflows/upgrade.yml) before draft
+creation. To check a branch without publishing, dispatch **Binary upgrade** on
+that branch. It builds the candidate from source. Ordinary push CI runs the
+Rust regressions separately.
 
-The Windows 1.7.1 baseline has a drive-prefix bug that returns 404 for board
-media. The report records that limitation and checks original bytes on disk,
-including after rollback. The candidate must serve exact retained bytes with
-HTTP 200 after upgrade and restart; it never inherits the baseline exception.
+[`binary_upgrade.py`](tools/upgrade/binary_upgrade.py) replaces only the executable
+in a disposable 1.8.1 installation. It checks retained rows, files, sessions and
+media through restart, then restores the complete stopped copy with its original
+binary and checks it again. Media must return HTTP 200 and the original bytes
+on every platform. When advancing the baseline, update `BASELINE_VERSION` and
+all five archive hashes together from the published release's `SHA256SUMS.txt`.
+Keep the [older updater recovery rules](docs/software-updates.md#retiring-an-older-updater)
+and their Rust admission and migration checks intact.
 
 ## Code and data changes
 
