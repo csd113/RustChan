@@ -43,21 +43,10 @@ fn classify_upload_error(error: anyhow::Error) -> AppError {
     }
 }
 
-// Shared media upload processing (R2-2)
-// create_thread (board.rs) and post_reply (thread.rs) had identical blocks for:
-//   1. Magic-byte mime detection + per-board toggle enforcement
-//   2. SHA-256 deduplication lookup
-//   3. save_upload / save_audio_with_image_thumb
-//   4. record_file_hash
-//   5. Image+audio combo validation
-//   6. Background job enqueueing
-//
-// Both handlers now call these shared functions instead of duplicating the code.
-
-/// Process the primary file upload for a new post: detect mime type, enforce
-/// per-board media toggles, SHA-256 dedup, save to disk and record hash.
+/// Validate the upload before checking for a same-board deduplication hit.
+/// New files return their hash for the durable finalization transaction.
 ///
-/// Returns `Ok(None)` when `file_data` is `None` (no file attached).
+/// Returns `Ok((None, None))` when no file is attached.
 /// Must be called from inside a `spawn_blocking` closure.
 #[expect(
     clippy::too_many_arguments,
@@ -630,7 +619,7 @@ pub(super) fn finalize_pending_uploads(
     match crate::pending_fs::finalize_upload_payload_with_pool(
         pool,
         upload_dir,
-        Some(&pending.op_id),
+        &pending.op_id,
         &pending.payload,
     ) {
         Ok(()) => Ok(()),

@@ -88,7 +88,9 @@ files and backups after upgrading. See [settings recovery](settings-restarts.md#
 
 ## Release maintainers
 
-The release workflow prepares a draft with five platform ZIPs and checksums.
-Publish only after all required checks for that release commit, including the
-release workflow's binary-upgrade checks, pass. Normal push CI does not run the
-binary-upgrade workflow. See [contributing](../CONTRIBUTING.md#validation).
+A version tag push prepares a draft with five platform ZIPs and checksums.
+Each ZIP must pass a binary replacement, restart and rollback check from
+1.8.1 before the draft is created. The 1.7.1 recovery rules above still apply.
+Publish only after all required checks for the release commit pass. See
+[binary-upgrade validation](../CONTRIBUTING.md#binary-upgrade-validation) for
+the non-publishing check.

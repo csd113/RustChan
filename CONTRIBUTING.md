@@ -103,16 +103,20 @@ python3 tools/check_local_tooling.py
 
 ### Binary-upgrade validation
 
-The release workflow and separately dispatched
-[upgrade workflow](.github/workflows/upgrade.yml) run
-[`tools/upgrade/binary_upgrade.py`](tools/upgrade/binary_upgrade.py) against
-disposable 1.7.1 installations. This slower gate is separate from normal push CI
-and Cargo tests. Follow that workflow's inputs; do not use a live installation.
+The [release workflow](.github/workflows/release.yml) sends all five native
+archives to the [upgrade workflow](.github/workflows/upgrade.yml) before draft
+creation. To check a branch without publishing, dispatch **Binary upgrade** on
+that branch. It builds the candidate from source. Ordinary push CI runs the
+Rust regressions separately.
 
-The Windows 1.7.1 baseline has a drive-prefix bug that returns 404 for board
-media. The report records that limitation and checks original bytes on disk,
-including after rollback. The candidate must serve exact retained bytes with
-HTTP 200 after upgrade and restart; it never inherits the baseline exception.
+[`binary_upgrade.py`](tools/upgrade/binary_upgrade.py) replaces only the executable
+in a disposable 1.8.1 installation. It checks retained rows, files, sessions and
+media through restart, then restores the complete stopped copy with its original
+binary and checks it again. Media must return HTTP 200 and the original bytes
+on every platform. When advancing the baseline, update `BASELINE_VERSION` and
+all five archive hashes together from the published release's `SHA256SUMS.txt`.
+Keep the [older updater recovery rules](docs/software-updates.md#retiring-an-older-updater)
+and their Rust admission and migration checks intact.
 
 ## Code and data changes
 
@@ -121,8 +125,8 @@ See [runtime ownership](docs/runtime.md) for the CLI, library and server boundar
 The workspace lint tables in [Cargo.toml](Cargo.toml) define Rust/Clippy policy;
 unsafe Rust is forbidden. New workspace packages inherit it with
 `[lints] workspace = true`. Keep lint exceptions narrow with a reason at the
-code. The patched AAC crate in `vendor/` is outside the workspace and retains
-its upstream lint configuration. Review dependency exceptions in [deny.toml](deny.toml).
+code. Both patched crates in `vendor/` are outside the workspace and retain
+their upstream lint configuration. Review dependency exceptions in [deny.toml](deny.toml).
 
 Treat posts, uploads, archives, paths, cookies, headers, configuration, environment
 variables, and databases as untrusted. Validate them before changing files,
@@ -176,4 +180,5 @@ promise anonymity, perfect security, availability, or legal compliance.
 ## License
 
 Contributions are provided under RustChan's [MIT license](LICENSE). Preserve
-third-party licenses and [vendored patch provenance](vendor/symphonia-codec-aac/RUSTCHAN-PATCH.md).
+third-party licenses and the provenance of the [AAC](vendor/symphonia-codec-aac/RUSTCHAN-PATCH.md)
+and [ACME](vendor/rustls-acme/RUSTCHAN-PATCH.md) patches.

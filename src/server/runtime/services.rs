@@ -63,7 +63,6 @@ pub(super) fn start_workers(
     let Capabilities {
         ffmpeg: ffmpeg_available,
         webm: ffmpeg_webm_status,
-        pdf,
     } = capabilities;
     let ffmpeg_vp9_available = ffmpeg_webm_status.is_available();
     let live_data_access = crate::middleware::data_access::DataAccess::default();
@@ -86,7 +85,6 @@ pub(super) fn start_workers(
         ffmpeg_vp9_available,
         ffmpeg_vp9_encoder_available: ffmpeg_webm_status.vp9,
         ffmpeg_opus_available: ffmpeg_webm_status.opus,
-        pdf_thumbnail_renderer: pdf,
         job_queue: worker_queue,
         backup_progress: Arc::new(crate::middleware::BackupProgress::new()),
         auto_full_backup_settings: crate::middleware::AutoFullBackupSettings::new(

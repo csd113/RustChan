@@ -1131,24 +1131,10 @@ fn restrict_private_path_permissions(path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Finalize a staged upload by moving its files into the live upload tree and
-/// refreshing deduplication metadata.
-///
-/// # Errors
-/// Returns an error if any staged file cannot be finalized or the dedup row
-/// cannot be written.
-pub fn finalize_upload_payload(
-    conn: &rusqlite::Connection,
-    upload_dir: &str,
-    payload: &UploadFinalizePayload,
-) -> Result<()> {
-    finalize_upload_payload_for_op(conn, upload_dir, None, payload)
-}
-
 /// Commit upload hash metadata, optional-thumbnail repair, and intent removal.
 fn commit_upload_finalize_metadata(
     conn: &rusqlite::Connection,
-    pending_op_id: Option<&str>,
+    pending_op_id: &str,
     payload: &UploadFinalizePayload,
     missing_optional: Option<&str>,
 ) -> Result<Vec<i64>> {
@@ -1192,9 +1178,7 @@ fn commit_upload_finalize_metadata(
             };
             crate::db::record_file_hash(conn, hash, file_path, thumb_path, mime_type)?;
         }
-        if let Some(op_id) = pending_op_id {
-            crate::db::delete_pending_fs_op(conn, op_id)?;
-        }
+        crate::db::delete_pending_fs_op(conn, pending_op_id)?;
         Ok(repaired_post_ids)
     })();
     match result {
@@ -1209,18 +1193,6 @@ fn commit_upload_finalize_metadata(
     }
 }
 
-/// Finalize an upload and atomically complete its durable operation.
-pub(crate) fn finalize_upload_payload_for_op(
-    conn: &rusqlite::Connection,
-    upload_dir: &str,
-    pending_op_id: Option<&str>,
-    payload: &UploadFinalizePayload,
-) -> Result<()> {
-    finalize_upload_payload_with(upload_dir, pending_op_id, payload, |missing_optional| {
-        commit_upload_finalize_metadata(conn, pending_op_id, payload, missing_optional)
-    })
-}
-
 /// Promote staged files while borrowing from the pool only for metadata commit.
 /// The durable intent remains replayable until successful promotion and commit.
 ///
@@ -1229,21 +1201,8 @@ pub(crate) fn finalize_upload_payload_for_op(
 pub fn finalize_upload_payload_with_pool(
     pool: &crate::db::DbPool,
     upload_dir: &str,
-    pending_op_id: Option<&str>,
+    pending_op_id: &str,
     payload: &UploadFinalizePayload,
-) -> Result<()> {
-    finalize_upload_payload_with(upload_dir, pending_op_id, payload, |missing_optional| {
-        let conn = pool.get()?;
-        commit_upload_finalize_metadata(&conn, pending_op_id, payload, missing_optional)
-    })
-}
-
-/// Share promotion/recovery semantics while allowing scoped database ownership.
-fn finalize_upload_payload_with(
-    upload_dir: &str,
-    pending_op_id: Option<&str>,
-    payload: &UploadFinalizePayload,
-    commit: impl FnOnce(Option<&str>) -> Result<Vec<i64>>,
 ) -> Result<()> {
     let upload_root = Path::new(upload_dir);
     let stage_dir = Path::new(&payload.stage_dir);
@@ -1291,12 +1250,15 @@ fn finalize_upload_payload_with(
         }
     }
 
-    let repaired_post_ids = commit(missing_optional)?;
+    let repaired_post_ids = {
+        let conn = pool.get()?;
+        commit_upload_finalize_metadata(&conn, pending_op_id, payload, missing_optional)?
+    };
 
     if missing_optional.is_some() {
         tracing::warn!(
             target: "pending_fs",
-            op_id = pending_op_id.unwrap_or("direct-finalize"),
+            op_id = pending_op_id,
             kind = UPLOAD_FINALIZE_KIND,
             post_ids = ?repaired_post_ids,
             source_category = "optional_thumbnail",
@@ -1656,7 +1618,7 @@ fn apply_pending_fs_op(
         let payload: UploadFinalizePayload = serde_json::from_str(&op.payload_json)
             .with_context(|| format!("Parse upload_finalize payload for {}", op.id))?;
         let _inserted = referenced_upload_stage_dirs.insert(payload.stage_dir.clone());
-        return finalize_upload_payload_with_pool(pool, upload_dir, Some(&op.id), &payload);
+        return finalize_upload_payload_with_pool(pool, upload_dir, &op.id, &payload);
     }
     let conn = pool
         .get()

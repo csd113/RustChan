@@ -99,11 +99,7 @@ pub(super) fn build_acme_acceptor(
             .with_cert_resolver(state.resolver()),
     );
 
-    // AcmeAcceptor is the low-level handle for custom server architectures
-    // that do not use the high-level `AcmeState::incoming()` stream.
-    // The `acceptor()` method is marked deprecated in favor of framework
-    // helpers (e.g. `axum_acceptor`) or the high-level API, but it remains
-    // the supported path for per-acceptor / manual rustls setups.
+    // The listener handles TLS-ALPN-01 challenges before handing HTTP to Hyper.
     #[expect(
         deprecated,
         reason = "rustls-acme's low-level acceptor remains required by RustChan's manual server loop"

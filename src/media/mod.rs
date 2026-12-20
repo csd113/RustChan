@@ -5,7 +5,7 @@ pub mod audio;
 
 /// Uploaded-image format conversion.
 pub mod convert;
-/// EXIF orientation extraction and correction.
+/// EXIF orientation extraction for JPEG metadata handling.
 pub mod exif;
 /// Retained `FFmpeg` video subprocess helpers.
 pub mod ffmpeg;
@@ -78,16 +78,6 @@ pub struct ProcessedMedia {
 ///
 /// Carries startup capabilities for the retained `FFmpeg` video backend. Image
 /// conversion and image/PDF previews use internal Rust implementations.
-///
-/// ## Construction
-/// ```text
-/// # use chan::media::MediaProcessor;
-/// // Detect ffmpeg now (blocking):
-/// let processor = MediaProcessor::new();
-///
-/// // Re-use a flag detected at startup (preferred in request handlers):
-/// let processor = MediaProcessor::new_with_ffmpeg(true);
-/// ```
 #[derive(Debug, Clone, Copy)]
 pub struct MediaProcessor {
     /// Whether the `ffmpeg` binary was detected on startup.
@@ -97,24 +87,6 @@ pub struct MediaProcessor {
 }
 
 impl MediaProcessor {
-    /// Create a new `MediaProcessor`, probing for `ffmpeg` immediately.
-    ///
-    /// This performs a blocking process spawn (`ffmpeg -version`).  For
-    /// request handlers, prefer [`MediaProcessor::new_with_ffmpeg`] with the
-    /// flag pre-detected at startup to avoid redundant spawns.
-    #[must_use]
-    pub fn new() -> Self {
-        let available = ffmpeg::detect_ffmpeg();
-        if !available {
-            crate::logging::core_event!(
-                warn,
-                "media",
-                "ffmpeg not found — video transcoding and video thumbnails are disabled."
-            );
-        }
-        Self::new_with_ffmpeg(available)
-    }
-
     /// Create a processor with the video capability detected at startup.
     #[must_use]
     pub const fn new_with_ffmpeg(ffmpeg_available: bool) -> Self {
@@ -260,44 +232,5 @@ impl MediaProcessor {
             was_converted: conv.was_converted,
             final_size: conv.final_size,
         })
-    }
-
-    /// Generate a thumbnail for an already-processed file.
-    ///
-    /// Useful when you need to re-generate a thumbnail separately from the
-    /// conversion step (e.g. background workers regenerating after manual
-    /// admin replacement).
-    ///
-    /// Writes a WebP file (or SVG placeholder) to `thumb_dir / {file_stem}.{ext}`.
-    ///
-    /// # Errors
-    /// Returns an error if decoding or encoding fails without an available fallback,
-    /// or if writing the fallback placeholder fails.
-    pub fn generate_thumbnail(
-        self,
-        input_path: &Path,
-        mime: &str,
-        thumb_dir: &Path,
-        file_stem: &str,
-        thumb_max: u32,
-    ) -> Result<PathBuf> {
-        let thumb_path =
-            thumbnail::thumbnail_output_path(thumb_dir, file_stem, mime, self.ffmpeg_available);
-
-        // Forward the actual path returned by generate_thumbnail (may differ from
-        // thumb_path when a video placeholder falls back to .svg extension).
-        thumbnail::generate_thumbnail(
-            input_path,
-            mime,
-            &thumb_path,
-            thumb_max,
-            self.ffmpeg_available,
-        )
-    }
-}
-
-impl Default for MediaProcessor {
-    fn default() -> Self {
-        Self::new()
     }
 }

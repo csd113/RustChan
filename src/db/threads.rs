@@ -140,52 +140,20 @@ pub(super) const THREAD_SELECT: &str = "
     JOIN posts op ON op.thread_id = t.id AND op.is_op = 1
     LEFT JOIN posts fp ON fp.thread_id = t.id";
 
-/// Get paginated threads for a board with OP preview data.
-/// Sticky threads float to the top, then sorted by most recent bump.
-///
-/// # Errors
-/// Returns an error if the database operation fails.
-pub fn get_threads_for_board(
-    conn: &rusqlite::Connection,
-    board_id: i64,
-    limit: i64,
-    offset: i64,
-) -> Result<Vec<Thread>> {
-    load_thread_page(conn, board_id, limit, offset, false)
-}
-
-/// Paginate threads before computing reply aggregates; exclude missing OPs first.
-pub(super) fn thread_page_sql(archived: bool) -> String {
-    thread_listing_sql(archived, false)
-}
-
-/// Build the shared page query, applying personal visibility before pagination.
-fn thread_listing_sql(archived: bool, personalized: bool) -> String {
-    // Preserve the legacy aggregate's tie order for each listing, including
-    // deterministic boundaries when many replies bump in the same second.
-    let base_order = if archived {
-        "t.bumped_at DESC, t.id ASC"
+/// Apply viewer preferences before paginating active threads. Archives use
+/// their own stable bump order and never consult personal preferences.
+fn thread_listing_sql(archived: bool) -> String {
+    let (order, pin, page_pin, columns, join, visibility) = if archived {
+        ("t.bumped_at DESC, t.id ASC", "", "", "", "", "")
     } else {
-        "t.sticky DESC, t.bumped_at DESC, t.id DESC"
-    };
-    let order = if personalized && !archived {
-        format!("t.viewer_pinned DESC, {base_order}")
-    } else {
-        base_order.to_owned()
-    };
-    let page_order = if personalized && !archived {
-        format!("COALESCE(pref.pinned, 0) DESC, {base_order}")
-    } else {
-        base_order.to_owned()
-    };
-    let (columns, join, visibility) = if personalized {
         (
+            "t.sticky DESC, t.bumped_at DESC, t.id DESC",
+            "t.viewer_pinned DESC, ",
+            "COALESCE(pref.pinned, 0) DESC, ",
             ", COALESCE(pref.pinned, 0) AS viewer_pinned",
             "LEFT JOIN user_thread_preferences pref ON pref.thread_id = t.id AND pref.user_hash = ?5",
             "AND COALESCE(pref.hidden, 0) = ?6",
         )
-    } else {
-        ("", "", "")
     };
     format!(
         "WITH page AS MATERIALIZED (
@@ -193,7 +161,7 @@ fn thread_listing_sql(archived: bool, personalized: bool) -> String {
              WHERE t.board_id = ?1 AND t.archived = ?4
                {visibility}
                AND EXISTS (SELECT 1 FROM posts op WHERE op.thread_id=t.id AND op.is_op=1)
-             ORDER BY {page_order} LIMIT ?2 OFFSET ?3
+             ORDER BY {page_pin}{order} LIMIT ?2 OFFSET ?3
          )
          SELECT t.id, t.board_id, t.subject, t.created_at, t.bumped_at,
                 t.locked, t.sticky, t.reply_count,
@@ -202,7 +170,7 @@ fn thread_listing_sql(archived: bool, personalized: bool) -> String {
                 (SELECT COUNT(*) FROM posts fp WHERE fp.thread_id=t.id AND fp.file_path IS NOT NULL),
                 COALESCE((SELECT MAX(fp.created_at) FROM posts fp WHERE fp.thread_id=t.id), t.created_at)
          FROM page t JOIN posts op ON op.thread_id=t.id AND op.is_op=1
-         ORDER BY {order}"
+         ORDER BY {pin}{order}"
     )
 }
 
@@ -221,7 +189,7 @@ pub fn get_threads_for_viewer(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Thread>> {
-    let sql = thread_listing_sql(false, true);
+    let sql = thread_listing_sql(false);
     let mut stmt = conn.prepare_cached(&sql)?;
     let threads = stmt
         .query_map(
@@ -249,36 +217,6 @@ pub fn count_threads_for_viewer(
            AND EXISTS (SELECT 1 FROM posts op WHERE op.thread_id = t.id AND op.is_op = 1)",
         params![board_id, user_hash, i32::from(hidden)],
         |row| row.get(0),
-    )?)
-}
-
-/// Execute an indexed page and its bounded per-thread aggregate probes.
-fn load_thread_page(
-    conn: &rusqlite::Connection,
-    board_id: i64,
-    limit: i64,
-    offset: i64,
-    archived: bool,
-) -> Result<Vec<Thread>> {
-    let _timing = super::diagnostics::QueryTiming::start("thread_page");
-    let sql = thread_page_sql(archived);
-    let mut stmt = conn.prepare_cached(&sql)?;
-    let threads = stmt
-        .query_map(
-            params![board_id, limit, offset, i64::from(archived)],
-            map_thread,
-        )?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(threads)
-}
-
-/// # Errors
-/// Returns an error if the database operation fails.
-pub fn count_threads_for_board(conn: &rusqlite::Connection, board_id: i64) -> Result<i64> {
-    Ok(conn.query_row(
-        "SELECT COUNT(*) FROM threads WHERE board_id = ?1 AND archived = 0",
-        params![board_id],
-        |r| r.get(0),
     )?)
 }
 
@@ -575,7 +513,7 @@ pub(crate) fn create_thread_submission(
             )?;
         }
         if filesystem.schedule_thread_prune {
-            super::posts::persist_thread_prune_intent_in_tx(conn, board_id)
+            super::persist_thread_prune_intent_in_tx(conn, board_id)
                 .context("Persist required board prune intent failed")
                 .map(|_operation_summary| ())?;
         }
@@ -909,21 +847,7 @@ pub fn delete_thread(
 }
 
 // Archive / prune
-/// Archive overflow non-sticky active threads, keeping the newest bump/ID pairs.
-///
-/// Archiving locks threads and preserves all posts and media references.
-/// Sticky active threads do not count against the limit; locked threads do.
-///
-/// # Errors
-/// Returns an error for invalid limits or a failed transaction.
-pub fn archive_old_threads(conn: &rusqlite::Connection, board_id: i64, max: i64) -> Result<usize> {
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
-    let count = archive_old_threads_in_tx(&tx, board_id, max)?;
-    tx.commit()?;
-    Ok(count)
-}
-
-/// Archive overflow while the caller holds the SQLite write transaction.
+/// Archive and lock overflow non-sticky threads in the caller's transaction.
 pub(crate) fn archive_old_threads_in_tx(
     conn: &rusqlite::Transaction<'_>,
     board_id: i64,
@@ -943,42 +867,7 @@ pub(crate) fn archive_old_threads_in_tx(
     .context("Failed to archive overflow threads")
 }
 
-/// Hard-delete overflow non-sticky active threads when archiving is disabled.
-///
-/// Returns safe file paths and a durable cleanup intent for filesystem replay.
-///
-/// # Errors
-/// Returns an error for invalid limits or a failed transaction.
-pub fn prune_old_threads(
-    conn: &rusqlite::Connection,
-    board_id: i64,
-    max: i64,
-) -> Result<crate::db::DeletePathsResult> {
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
-    let result = prune_old_threads_in_tx(&tx, board_id, max, false)?;
-    tx.commit()?;
-    Ok(result)
-}
-
-/// Hard-delete archived overflow, keeping the first entries in archive order.
-///
-/// Retention uses bump time, not time of archival. Archived sticky threads are
-/// subject to this cap too. File cleanup is durably scheduled before commit.
-///
-/// # Errors
-/// Returns an error for invalid limits or a failed transaction.
-pub fn prune_old_archived_threads(
-    conn: &rusqlite::Connection,
-    board_id: i64,
-    max: i64,
-) -> Result<crate::db::DeletePathsResult> {
-    let tx = rusqlite::Transaction::new_unchecked(conn, rusqlite::TransactionBehavior::Immediate)?;
-    let result = prune_old_threads_in_tx(&tx, board_id, max, true)?;
-    tx.commit()?;
-    Ok(result)
-}
-
-/// Reject invalid destructive limits even when called outside the worker.
+/// Reject invalid destructive limits before selecting any threads.
 fn validate_retention_limit(max: i64, archived: bool) -> Result<()> {
     let upper = if archived { 10_000 } else { 1_000 };
     anyhow::ensure!(
@@ -1041,7 +930,13 @@ pub fn get_archived_threads_for_board(
     limit: i64,
     offset: i64,
 ) -> Result<Vec<Thread>> {
-    load_thread_page(conn, board_id, limit, offset, true)
+    let _timing = super::diagnostics::QueryTiming::start("thread_page");
+    let sql = thread_listing_sql(true);
+    let mut stmt = conn.prepare_cached(&sql)?;
+    let threads = stmt
+        .query_map(params![board_id, limit, offset, 1_i32], map_thread)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(threads)
 }
 
 /// Count archived threads for a board (used for archive pagination).

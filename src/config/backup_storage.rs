@@ -111,10 +111,10 @@ fn prepare_private_storage(path: &Path) -> anyhow::Result<()> {
 pub fn update_settings_file_backup_directory(path: &Path) -> anyhow::Result<()> {
     prepare_and_persist(path, &super::CONFIG, |root| {
         let value = root.to_str().context("backup_directory must be UTF-8")?;
-        super::update_settings_file_entries_result(
-            &[("backup_directory", super::toml_quote(value))],
-            None,
-        )
+        super::update_settings_file_entries_result(&[(
+            "backup_directory",
+            super::toml_quote(value),
+        )])
     })
 }
 

@@ -2,14 +2,14 @@ name: Dependency Audit
 
 on:
   pull_request:
-    branches: [main, master]
+    branches: [main]
     paths:
       - Cargo.toml
       - Cargo.lock
       - deny.toml
       - .github/workflows/audit.yml
   push:
-    branches: [main, master]
+    branches: [main]
     paths:
       - Cargo.toml
       - Cargo.lock

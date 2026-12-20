@@ -24,8 +24,8 @@ duration, and bandwidth. RustChan recognizes that exact error as a request for
 compatibility decoding. Truncated payloads keep their existing parse errors.
 
 The manifest's `lazy_static` lower bound was updated to 1.5.1 on 2026-10-03;
-the decoder patch did not change. Upstream requires Rust 1.85; RustChan's
-workspace requires 1.99.1.
+the decoder patch did not change. Upstream requires Rust 1.85. RustChan sets
+its workspace minimum in [Cargo.toml](../../Cargo.toml).
 
 ## When to remove the patch
 

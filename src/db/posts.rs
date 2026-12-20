@@ -4,17 +4,6 @@ use rusqlite::{OptionalExtension as _, params};
 use std::collections::HashMap;
 use std::fmt;
 
-pub(crate) use super::jobs::persist_thread_prune_intent_in_tx;
-pub use super::jobs::{
-    BackgroundJobSummary, InterruptedJobRecovery, JobFailureState, MediaJobFinish,
-    MediaJobSchedule, RecentBackgroundJob, ThreadPruneSchedule, acknowledge_failed_background_jobs,
-    background_job_summary, claim_next_job, complete_job, complete_media_job_without_output_in_tx,
-    complete_stale_media_job_in_tx, enqueue_job, fail_job, fail_media_job_in_tx,
-    finish_video_media_job_in_tx, finish_waveform_media_job_in_tx, pending_job_count,
-    persist_media_job, persist_thread_prune_intent, recent_background_jobs,
-    recover_interrupted_background_jobs, reject_media_job_at_capacity,
-};
-
 /// Shared projection used to decode a complete post.
 const POST_SELECT_COLUMNS: &str = "id, thread_id, board_id, name, tripcode, subject, body, \
     body_html, ip_hash, file_path, file_name, file_size, thumb_path, mime_type, created_at, \
@@ -88,20 +77,6 @@ pub(super) fn map_post(row: &rusqlite::Row<'_>) -> rusqlite::Result<Post> {
     })
 }
 
-// Post queries
-/// # Errors
-/// Returns an error if the database operation fails.
-pub fn get_posts_for_thread(conn: &rusqlite::Connection, thread_id: i64) -> Result<Vec<Post>> {
-    let mut stmt = conn.prepare_cached(&format!(
-        "SELECT {POST_SELECT_COLUMNS}
-         FROM posts WHERE thread_id = ?1 ORDER BY created_at ASC, id ASC"
-    ))?;
-    let posts = stmt
-        .query_map(params![thread_id], map_post)?
-        .collect::<rusqlite::Result<Vec<_>>>()?;
-    Ok(posts)
-}
-
 #[cfg(test)]
 #[path = "tests/post_windows.rs"]
 mod post_windows;
@@ -148,18 +123,6 @@ impl ReplyWindowCursor {
     }
 }
 
-/// Load the latest replies or those before a cursor, with a cursor for older replies.
-///
-/// # Errors
-/// Returns an error if the database query fails.
-pub fn get_thread_post_window(
-    conn: &rusqlite::Connection,
-    thread_id: i64,
-    before: Option<i64>,
-) -> Result<(Vec<Post>, Option<i64>)> {
-    read_thread_post_window(conn, thread_id, before.map(ReplyWindowCursor::Before))
-}
-
 /// Load at most 200 replies and the opening post in ascending ID order.
 ///
 /// # Errors
@@ -169,21 +132,10 @@ pub fn get_thread_post_window_with_cursor(
     thread_id: i64,
     cursor: Option<ReplyWindowCursor>,
 ) -> Result<Vec<Post>> {
-    read_thread_post_window(conn, thread_id, cursor).map(|(posts, _)| posts)
-}
-
-/// Read a bounded page and retain the older-page cursor for existing callers.
-fn read_thread_post_window(
-    conn: &rusqlite::Connection,
-    thread_id: i64,
-    cursor: Option<ReplyWindowCursor>,
-) -> Result<(Vec<Post>, Option<i64>)> {
-    let (comparison, order, bound, limit) = match cursor {
-        Some(ReplyWindowCursor::After(id)) => (">", "ASC", id, REPLY_LIMIT),
-        Some(ReplyWindowCursor::Before(id)) => {
-            ("<=", "DESC", id.saturating_sub(1), REPLY_LIMIT + 1)
-        }
-        None => ("<=", "DESC", i64::MAX, REPLY_LIMIT + 1),
+    let (comparison, order, bound) = match cursor {
+        Some(ReplyWindowCursor::After(id)) => (">", "ASC", id),
+        Some(ReplyWindowCursor::Before(id)) => ("<=", "DESC", id.saturating_sub(1)),
+        None => ("<=", "DESC", i64::MAX),
     };
     let mut stmt = conn.prepare_cached(&format!(
         "SELECT {POST_SELECT_COLUMNS} FROM posts
@@ -191,14 +143,8 @@ fn read_thread_post_window(
          ORDER BY id {order} LIMIT ?3"
     ))?;
     let mut posts = stmt
-        .query_map(params![thread_id, bound, limit], map_post)?
+        .query_map(params![thread_id, bound, REPLY_LIMIT], map_post)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    let older_before = if posts.len() > usize::from(REPLY_LIMIT) {
-        posts.truncate(usize::from(REPLY_LIMIT));
-        posts.last().map(|post| post.id)
-    } else {
-        None
-    };
     if !matches!(cursor, Some(ReplyWindowCursor::After(_))) {
         posts.reverse();
     }
@@ -211,7 +157,7 @@ fn read_thread_post_window(
     if let Some(op) = op {
         posts.insert(0, op);
     }
-    Ok((posts, older_before))
+    Ok(posts)
 }
 
 /// Count the replies before the first visible reply, excluding the opening post.
@@ -1370,117 +1316,6 @@ pub fn count_posts_by_media_processing_state(
         |r| r.get(0),
     )?;
     Ok(n)
-}
-
-// Post update helpers (used by background workers)
-/// Update a post's `thumb_path` after background waveform / thumbnail generation.
-///
-/// # Errors
-/// Returns an error if the database operation fails.
-pub fn update_post_thumb_path(
-    conn: &rusqlite::Connection,
-    post_id: i64,
-    expected_file_path: &str,
-    thumb_path: &str,
-) -> Result<()> {
-    let updated = conn.execute(
-        "UPDATE posts
-         SET thumb_path = ?1,
-             media_processing_state = '',
-             media_processing_error = NULL
-         WHERE id = ?2 AND file_path = ?3",
-        params![thumb_path, post_id, expected_file_path],
-    )?;
-    if updated == 0 {
-        return Err(anyhow::Error::new(StaleMediaTargetError {
-            post_id,
-            expected_path: expected_file_path.to_owned(),
-        }));
-    }
-    Ok(())
-}
-
-/// Retrieve just the `thumb_path` for a post (used by `VideoTranscode` worker to
-/// preserve the existing thumbnail when refreshing the file-hash record).
-///
-/// # Errors
-/// Returns an error if the database operation fails.
-pub fn get_post_thumb_path(conn: &rusqlite::Connection, post_id: i64) -> Result<Option<String>> {
-    let result = conn
-        .query_row(
-            "SELECT thumb_path FROM posts WHERE id = ?1",
-            params![post_id],
-            |r| r.get::<_, Option<String>>(0),
-        )
-        .optional()?
-        .flatten();
-    Ok(result)
-}
-
-/// Atomically replace a transcoded media path everywhere it is referenced.
-///
-/// # Errors
-/// Returns an error if any post update or file-hash rewrite fails.
-pub fn replace_transcoded_media(
-    conn: &rusqlite::Connection,
-    post_id: i64,
-    old_path: &str,
-    new_path: &str,
-    new_mime: &str,
-    new_sha256: &str,
-    new_size: i64,
-) -> Result<()> {
-    conn.execute_batch("BEGIN IMMEDIATE")
-        .context("Failed to begin transcode media replacement transaction")?;
-
-    let result: Result<()> = (|| {
-        let target_exists = conn
-            .query_row(
-                "SELECT 1 FROM posts WHERE id = ?1 AND file_path = ?2 LIMIT 1",
-                params![post_id, old_path],
-                |_row| Ok(()),
-            )
-            .optional()?
-            .is_some();
-        if !target_exists {
-            return Err(anyhow::Error::new(StaleMediaTargetError {
-                post_id,
-                expected_path: old_path.to_owned(),
-            }));
-        }
-
-        let updated = conn.execute(
-            "UPDATE posts
-             SET file_path = ?1, mime_type = ?2, file_size = ?3
-             WHERE file_path = ?4",
-            params![new_path, new_mime, new_size, old_path],
-        )?;
-        debug_assert!(updated > 0, "target_exists guarantees at least one update");
-        set_post_media_processing_state(conn, post_id, None, None)?;
-
-        let thumb_path = get_post_thumb_path(conn, post_id)?.unwrap_or_default();
-        conn.execute(
-            "DELETE FROM file_hashes WHERE file_path = ?1",
-            params![old_path],
-        )
-        .map(|_affected_rows| ())?;
-        record_file_hash(conn, new_sha256, new_path, &thumb_path, new_mime)?;
-        Ok(())
-    })();
-
-    match result {
-        Ok(()) => {
-            super::commit_transaction(
-                conn,
-                "Failed to commit transcode media replacement transaction",
-            )?;
-            Ok(())
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

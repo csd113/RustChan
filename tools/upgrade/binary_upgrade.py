@@ -1,12 +1,8 @@
 #!/usr/bin/env python3
-"""Bounded, synthetic 1.7.1 binary-only upgrade smoke; uses no operator data.
+"""Verify a binary-only upgrade and stopped-copy rollback on disposable data.
 
---output is a directory for a JSON report and sanitized process logs. All test
-installations and the stopped rollback copy are removed, including on failure.
-On Linux, --manual-linux-root verifies the protected/check-only root context.
---managed-linux-baseline verifies an ordinary-user 1.7.1 installation's real
-controller state is preserved when its executable is replaced by a new check-only
-release. Neither mode installs a signed managed update or bypasses old admission.
+--output receives a JSON report and sanitized logs. The verifier removes its
+temporary installations and stopped copy once the owned processes have exited.
 Graceful shutdown uses SIGINT on POSIX and an isolated console on Windows.
 """
 
@@ -185,7 +181,7 @@ def inventory(data, stable=True):
     for entry in sorted(data.rglob("*")):
         relative = entry.relative_to(data).as_posix()
         if stable:
-            if relative.startswith(("logs/", ".software-updates/")):
+            if relative.startswith("logs/"):
                 continue
             if relative in ("chan.db", "chan.db-wal", "chan.db-shm", ".settings.lock"):
                 continue
@@ -228,7 +224,6 @@ class Smoke:
         self.log_handle = None
         self.log_paths = []
         self.checks = []
-        self.baseline_observations = {}
         self.password = "Upgrade-fixture-only-" + secrets.token_hex(12)
         self.username = "upgrade_fixture_admin"
         self.media = png(24, 16)
@@ -305,8 +300,7 @@ class Smoke:
                     value = json.loads(content)
                     require(value.get("version") == expected_version,
                             "running server version did not match requested executable")
-                    # The old Linux supervisor can expose /readyz before its
-                    # controller admits ordinary application requests.
+                    # Readiness can precede admission of ordinary requests.
                     admin_status = client.request("/admin", timeout=1)[0]
                     if admin_status == 200:
                         return
@@ -468,25 +462,13 @@ time.sleep(0.2)
         settings.write_text(text)
         return thread
 
-    def readable(self, client, thread, banner_id, banner_hash, legacy_data=None):
+    def readable(self, client, thread, banner_id, banner_hash):
         status, _, content = client.request("/test/thread/" + str(thread))
         require(status == 200 and b"upgrade-retained-original" in content
                 and b"upgrade-retained-reply" in content, "retained posts were not readable")
         status, _, content = client.request("/boards/test/" + self.media_name)
-        if os.name == "nt" and legacy_data is not None:
-            previous = self.baseline_observations.setdefault("windows_171_media_http_status", status)
-            require(previous == status, "rolled-back Windows media behavior differs from its baseline")
-        if os.name == "nt" and legacy_data is not None and status == 404:
-            # The official Windows 1.7.1 binary stats an incomplete canonical
-            # drive prefix and rejects board media. Keep that defect visible,
-            # verify its fixture directly, and require HTTP 200 from the candidate.
-            media_file = legacy_data / "boards" / "test" / self.media_name
-            require(media_file.is_file() and digest(media_file.read_bytes()) == digest(self.media),
-                    "legacy Windows media fixture is absent or changed on disk")
-            self.baseline_observations["windows_171_media_verified_on_disk"] = True
-        else:
-            require(status == 200 and digest(content) == digest(self.media),
-                    "retained media was not readable (HTTP " + str(status) + ")")
+        require(status == 200 and digest(content) == digest(self.media),
+                "retained media was not readable (HTTP " + str(status) + ")")
         status, _, content = client.request("/banner/assets/" + str(banner_id))
         require(status == 200 and digest(content) == banner_hash, "retained banner was not readable")
         public = Client(self.origin)
@@ -524,19 +506,16 @@ time.sleep(0.2)
             time.sleep(0.1)
 
     @staticmethod
-    def controller_preserved(data, original):
-        state = data / ".software-updates"
-        if original is None:
-            require(not state.exists(), "candidate unexpectedly created managed controller state")
-        else:
-            files_preserved(original, inventory(state, stable=False), exact=True)
+    def check_manual_install(data):
+        require(not (data / ".software-updates").exists(),
+                "manual installation unexpectedly created automatic updater state")
 
     def run(self):
         binary, data = self.install(self.temporary / "installed", self.args.old_bin)
         self.seed_cli(binary, "old")
         thread = self.seed_sql(data)
         self.launch(binary, "old-server")
-        self.ready("1.7.1")
+        self.ready(self.args.baseline_version)
         client = Client(self.origin)
         client.login(self.username, self.password)
         status, _, _ = client.request("/admin/home/banner", {
@@ -548,7 +527,7 @@ time.sleep(0.2)
         status, _, content = client.request("/banner/assets/" + str(banner_id))
         require(status == 200, "old binary could not read its own banner")
         banner_hash = digest(content)
-        self.readable(client, thread, banner_id, banner_hash, legacy_data=data)
+        self.readable(client, thread, banner_id, banner_hash)
         status, _, _ = client.request("/admin/backup/create", {
             "_csrf": client.csrf(), "storage_mode": "directory"}, timeout=60)
         require(status == 303, "old binary could not create a saved full backup")
@@ -558,24 +537,13 @@ time.sleep(0.2)
         with database_connection(data / "chan.db") as connection:
             require(connection.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0] == 0,
                     "stopped old database checkpoint could not complete")
-        inspect_database(data / "chan.db", "1.7.1")
+        inspect_database(data / "chan.db", self.args.baseline_version)
         with database_connection(data / "chan.db") as connection:
             payload = json.dumps({"t": "SpamCheck", "d": {"post_id": 1, "ip_hash": "ab" * 32, "body_len": 25}})
             pending_job = connection.execute("INSERT INTO background_jobs(job_type,payload,status) VALUES('spam_check',?,'pending')", (payload,)).lastrowid
         original_rows, original_files = rows(data / "chan.db"), inventory(data)
-        state = data / ".software-updates"
-        controller_files = None
-        if self.args.managed_linux_baseline:
-            require((state / "origin.json").is_file(), "old ordinary-user Linux did not retain its controller origin")
-            origin = json.loads((state / "origin.json").read_text())
-            require(origin.get("version") == "1.7.1" and origin.get("program") == str(binary),
-                    "old managed controller origin did not match the actual installed baseline")
-            controller_files = inventory(state, stable=False)
-            require(controller_files, "old managed controller state was empty")
-            self.check("genuine_ordinary_user_linux_171_controller_retention")
-        else:
-            require(not state.exists(), "unexpected managed context; choose explicit managed Linux baseline mode")
-        self.check("old_171_cli_http_seed_and_clean_shutdown")
+        self.check_manual_install(data)
+        self.check("baseline_cli_http_seed_and_clean_shutdown")
 
         backup = self.temporary / "stopped-backup"
         shutil.copytree(data, backup, symlinks=True)
@@ -600,15 +568,9 @@ time.sleep(0.2)
         inspect_database(data / "chan.db", self.args.expected_version)
         expected_candidate_rows = self.completed_pending_job(original_rows, data, pending_job)
         self.check("pending_old_version_job_resumes_without_losing_its_identity_or_payload")
-        # The strict metadata migration appends one opt-in flag. Expect it to
-        # be disabled on every retained board and still compare all old values.
-        expected_candidate_rows["boards"] = collections.Counter({
-            json.dumps([*json.loads(encoded), 0], ensure_ascii=True, separators=(",", ":")): count
-            for encoded, count in original_rows["boards"].items()
-        })
         preserved(expected_candidate_rows, rows(data / "chan.db"))
         files_preserved(original_files, inventory(data))
-        self.controller_preserved(data, controller_files)
+        self.check_manual_install(data)
         # Reuse the old authenticated cookie jar before any new login: sessions
         # must survive the executable swap, independently of password verification.
         require(client.request("/admin/panel")[0] == 200, "old authenticated session was lost")
@@ -638,7 +600,7 @@ time.sleep(0.2)
         inspect_database(data / "chan.db", self.args.expected_version)
         preserved(expected_candidate_rows, rows(data / "chan.db"))
         files_preserved(original_files, inventory(data))
-        self.controller_preserved(data, controller_files)
+        self.check_manual_install(data)
         self.check("automatic_stamp_integrity_fk_rows_files_old_session_new_login_and_mutation")
 
         restart_rows, restart_files = rows(data / "chan.db"), inventory(data)
@@ -650,7 +612,7 @@ time.sleep(0.2)
         inspect_database(data / "chan.db", self.args.expected_version)
         preserved(restart_rows, rows(data / "chan.db"), exact=True)
         files_preserved(restart_files, inventory(data), exact=True)
-        self.controller_preserved(data, controller_files)
+        self.check_manual_install(data)
         self.check("repeated_restart_is_idempotent")
 
         fresh_binary, fresh_data = self.install(self.temporary / "fresh", self.args.new_bin)
@@ -660,7 +622,7 @@ time.sleep(0.2)
         Client(self.origin).login(self.username, self.password)
         self.stop()
         inspect_database(fresh_data / "chan.db", self.args.expected_version)
-        self.controller_preserved(fresh_data, None)
+        self.check_manual_install(fresh_data)
         with database_connection(fresh_data / "chan.db") as connection:
             require(connection.execute("SELECT COUNT(*) FROM posts").fetchone()[0] == 0,
                     "fresh install contained old fixture posts")
@@ -673,10 +635,10 @@ time.sleep(0.2)
             connection.execute("INSERT INTO upgrade_unknown_schema_fixture VALUES('must remain intact')")
         broken_rows, broken_files = rows(broken_data / "chan.db"), inventory(broken_data)
         self.rejected_start(broken_binary, "unknown-schema-server", r"unexpected table upgrade_unknown_schema_fixture")
-        inspect_database(broken_data / "chan.db", "1.7.1")
+        inspect_database(broken_data / "chan.db", self.args.baseline_version)
         preserved(broken_rows, rows(broken_data / "chan.db"), exact=True)
         files_preserved(broken_files, inventory(broken_data), exact=True)
-        self.controller_preserved(broken_data, controller_files)
+        self.check_manual_install(broken_data)
         self.check("unknown_schema_fails_closed_without_stamping_or_data_loss")
 
         corrupt_binary, corrupt_data = self.install(self.temporary / "corrupt-database", self.args.new_bin)
@@ -689,8 +651,8 @@ time.sleep(0.2)
         require(digest(database.read_bytes()) == corrupt_hash,
                 "corrupt database input bytes were overwritten")
         files_preserved(corrupt_files, inventory(corrupt_data), exact=True)
-        self.controller_preserved(corrupt_data, controller_files)
-        inspect_database(backup / "chan.db", "1.7.1")
+        self.check_manual_install(corrupt_data)
+        inspect_database(backup / "chan.db", self.args.baseline_version)
         preserved(original_rows, rows(backup / "chan.db"), exact=True)
         self.check("corrupt_database_fails_closed_preserving_input_and_recoverable_stopped_backup")
 
@@ -701,13 +663,13 @@ time.sleep(0.2)
         shutil.copy2(self.args.old_bin, binary)
         files_preserved(inventory(backup, stable=False), inventory(data, stable=False), exact=True)
         self.launch(binary, "rollback-old-server")
-        self.ready("1.7.1")
+        self.ready(self.args.baseline_version)
         rollback_client = Client(self.origin)
         rollback_client.login(self.username, self.password)
-        self.readable(rollback_client, thread, banner_id, banner_hash, legacy_data=data)
+        self.readable(rollback_client, thread, banner_id, banner_hash)
         expected_rollback_rows = self.completed_pending_job(original_rows, data, pending_job)
         self.stop()
-        inspect_database(data / "chan.db", "1.7.1")
+        inspect_database(data / "chan.db", self.args.baseline_version)
         preserved(expected_rollback_rows, rows(data / "chan.db"))
         files_preserved(original_files, inventory(data))
         self.check("stopped_backup_rollback_to_old_binary_is_readable_and_authenticates")
@@ -719,7 +681,6 @@ time.sleep(0.2)
                 "baseline_stable_file_count": len(original_files),
                 "baseline_stable_file_manifest_sha256": digest(json.dumps(original_files, sort_keys=True).encode()),
                 "baseline_stopped_backup_file_count": len(inventory(backup, stable=False)),
-                "legacy_controller_files_preserved": len(controller_files) if controller_files is not None else None,
                 "fixture": {"seeded_via_cli": ["admin", "board"],
                             "seeded_via_http": ["login", "home banner", "saved directory full backup"],
                             "seeded_via_valid_offline_sql": ["posts", "media references", "protected board", "polls",
@@ -757,14 +718,10 @@ def version(binary):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--old-bin", type=Path, required=True)
+    parser.add_argument("--baseline-version", required=True)
     parser.add_argument("--new-bin", type=Path, required=True)
     parser.add_argument("--expected-version", required=True)
     parser.add_argument("--output", type=Path, required=True, help="directory for JSON report and sanitized logs")
-    linux_context = parser.add_mutually_exclusive_group()
-    linux_context.add_argument("--manual-linux-root", action="store_true",
-                              help="require actual Linux root; verifies protected manual context")
-    linux_context.add_argument("--managed-linux-baseline", action="store_true",
-                              help="require ordinary-user Linux 1.7.1 retention, preserve it with check-only candidate")
     args = parser.parse_args()
     args.old_bin, args.new_bin, args.output = args.old_bin.resolve(), args.new_bin.resolve(), args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=True)
@@ -774,26 +731,16 @@ def main():
               "platform": sys.platform, "os": platform.platform(), "machine": platform.machine(), "checks": [], "temporary_installations_removed": False,
               "limits": ["synthetic bounded fixture, not arbitrary operator database certification",
                          "native HTTP client with correct Origin/Referer; browser CSRF reproduction is separate",
-                         "no live Tor/TLS service, media transcoding, signed managed update or cross-OS execution",
+                         "no live Tor/TLS service, media transcoding or cross-OS execution",
                          "stable logical rows exclude schema_version, derived FTS and builtin theme definitions; only the known pending job may complete exactly once",
                          "stable files exclude DB pages/WAL/SHM, logs, locks and other volatile runtime metadata"]}
     smoke, temporary = None, None
     exit_code = 1
     try:
         require(os.name in ("posix", "nt"), "unsupported process and shutdown platform")
-        linux = sys.platform.startswith("linux")
-        require(not linux or os.geteuid() == 0 or args.managed_linux_baseline,
-                "ordinary-user Linux requires explicit --managed-linux-baseline")
-        require(not args.manual_linux_root or (linux and os.geteuid() == 0),
-                "--manual-linux-root requires Linux and actual root privileges")
-        require(not args.managed_linux_baseline or (linux and os.geteuid() != 0),
-                "--managed-linux-baseline requires Linux and an actual ordinary user")
-        report["deployment_context"] = ("linux-ordinary-171-managed-to-check-only" if args.managed_linux_baseline
-                                        else "linux-protected-root-manual" if linux
-                                        else "native-windows-manual" if os.name == "nt" else "native-posix-manual")
         require(args.old_bin.is_file() and args.new_bin.is_file(), "both supplied executables must be regular files")
         report["old_version"], report["candidate_version"] = version(args.old_bin), version(args.new_bin)
-        require(report["old_version"] == "1.7.1", "baseline executable must be exactly 1.7.1")
+        require(report["old_version"] == args.baseline_version, "baseline is not the expected release version")
         require(report["candidate_version"] == args.expected_version, "candidate is not the expected release version")
         report["old_binary_sha256"] = digest(args.old_bin.read_bytes())
         report["candidate_binary_sha256"] = digest(args.new_bin.read_bytes())
@@ -824,11 +771,6 @@ def main():
                 report["success"] = False
                 exit_code = 1
             report["checks"] = smoke.checks
-            report["baseline_observations"] = smoke.baseline_observations
-            if smoke.baseline_observations.get("windows_171_media_http_status") == 404:
-                report["limits"].append(
-                    "Windows 1.7.1 cannot serve board media: baseline and rollback verify the file on disk; "
-                    "candidate upgrade and restart still require HTTP 200 and exact media bytes")
             report["sanitized_logs"] = str(smoke.logs)
         if temporary is not None:
             if smoke is not None and smoke.process is not None:

@@ -57,23 +57,14 @@ pub struct VideoCapabilities {
     pub webm_muxer: bool,
 }
 
-impl VideoCapabilities {
-    /// Whether the established VP9/Opus `WebM` output pipeline is available.
-    #[must_use]
-    pub const fn webm_available(&self) -> bool {
-        self.vp9 && self.opus && self.webm_muxer
-    }
-}
-
 /// Probe the configured build once; missing or failed lists fail closed.
 #[must_use]
 pub fn video_capabilities() -> &'static VideoCapabilities {
     static CAPS: LazyLock<VideoCapabilities> = LazyLock::new(|| {
-        let program = &crate::config::CONFIG.ffmpeg_path;
         capabilities_from_lists(
-            output_stdout_with_timeout(program, &["-hide_banner", "-decoders"]).as_deref(),
-            output_stdout_with_timeout(program, &["-hide_banner", "-encoders"]).as_deref(),
-            output_stdout_with_timeout(program, &["-hide_banner", "-muxers"]).as_deref(),
+            capability_list("-decoders").as_deref(),
+            capability_list("-encoders").as_deref(),
+            capability_list("-muxers").as_deref(),
         )
     });
     &CAPS
@@ -129,20 +120,10 @@ fn capabilities_from_lists(
     }
 }
 
-/// Probe whether the `ffmpeg` binary is reachable on the current PATH.
-///
-/// Runs `ffmpeg -version` and returns `true` if the process exits successfully.
-/// This is a synchronous, blocking call and is intended to be invoked at
-/// startup (or lazily on first upload) inside a `spawn_blocking` task.
-///
-/// A `false` return means conversion and video-thumbnail features will be
-/// unavailable; all callers must degrade gracefully.
+/// Check the configured executable once at startup with the probe deadline.
 #[must_use]
 pub fn detect_ffmpeg() -> bool {
-    let mut command = ffmpeg_command();
-    let _configured_command = command.arg("-version");
-    run_command_with_timeout(&mut command, &crate::config::CONFIG.ffmpeg_path, "ffmpeg")
-        .is_ok_and(|output| output.status.success())
+    probe_ffmpeg(&["-version"]).is_some()
 }
 
 /// Execute `ffmpeg` with the given argument slice.
@@ -429,19 +410,26 @@ fn run_command_with_timeout(
     )
 }
 
-/// Run a bounded command and return trimmed UTF-8 stdout on success.
-fn output_stdout_with_timeout(program: &str, args: &[&str]) -> Option<String> {
-    let timeout = Duration::from_secs(10);
-    let mut command = Command::new(program);
-    let _configured_command = command.args(args);
+/// Use the same short deadline for startup version and capability probes.
+fn probe_ffmpeg(args: &[&str]) -> Option<std::process::Output> {
     crate::media::process::run_std_command_with_timeout(
-        &mut command,
-        timeout,
+        ffmpeg_command().args(args),
+        Duration::from_secs(10),
         "media capability probe",
-        || format!("failed to spawn media capability probe '{program}'"),
+        || {
+            format!(
+                "failed to spawn media capability probe '{}'",
+                crate::config::CONFIG.ffmpeg_path
+            )
+        },
         || "media capability probe I/O error".to_owned(),
     )
     .ok()
     .filter(|output| output.status.success())
-    .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
+}
+
+/// Read a bounded capability list from a successful probe.
+fn capability_list(flag: &str) -> Option<String> {
+    probe_ffmpeg(&["-hide_banner", flag])
+        .map(|output| String::from_utf8_lossy(&output.stdout).into_owned())
 }

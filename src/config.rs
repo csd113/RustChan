@@ -1301,16 +1301,6 @@ impl Config {
     }
 }
 
-/// Update site identity fields in `settings.toml` in-place,
-/// preserving all other lines and comments.
-///
-/// Called by the admin site-settings handler so that changes made via the
-/// panel are reflected in the file and survive a restart without the operator
-/// needing to hand-edit `settings.toml`.
-///
-/// If a key is not yet present in the file, it is inserted before the requested
-/// anchor section. On a fresh install `generate_settings_file_if_missing`
-/// already writes these keys, so insertion mainly covers manually-crafted files.
 /// Quote and escape one TOML basic string.
 fn toml_quote(s: &str) -> String {
     let inner = s.replace('\\', "\\\\").replace('"', "\\\"");
@@ -1318,21 +1308,16 @@ fn toml_quote(s: &str) -> String {
 }
 
 /// Atomically persist selected root settings.
-fn update_settings_file_entries_result(
-    updates: &[(&str, String)],
-    insert_missing_before: Option<&str>,
-) -> anyhow::Result<()> {
-    update_settings_file_entries_with_commit(updates, insert_missing_before, || Ok(()))
+fn update_settings_file_entries_result(updates: &[(&str, String)]) -> anyhow::Result<()> {
+    update_settings_file_entries_with_commit(updates, || Ok(()))
 }
 
 /// Persist a complete file update and compensate it if a prepared DB commit fails.
 fn update_settings_file_entries_with_commit(
     updates: &[(&str, String)],
-    _insert_missing_before: Option<&str>,
     commit: impl FnOnce() -> anyhow::Result<()>,
 ) -> anyhow::Result<()> {
     let _guard = admin::SETTINGS_WRITE_LOCK.lock();
-    // Legacy anchors remain API-compatible; root insertion is structural.
     let parsed = updates
         .iter()
         .map(|(key, value)| {
@@ -1347,48 +1332,6 @@ fn update_settings_file_entries_with_commit(
     admin::save_root_and_commit_at(&settings_file_path(), &parsed, commit)
 }
 
-/// Persist selected root settings and log failures.
-fn update_settings_file_entries(updates: &[(&str, String)], insert_missing_before: Option<&str>) {
-    if let Err(error) = update_settings_file_entries_result(updates, insert_missing_before) {
-        tracing::warn!(
-            target: "config",
-            error = %error,
-            "Could not update settings.toml"
-        );
-    }
-}
-
-/// Persist site identity, activity-badge, and default-theme settings.
-pub fn update_settings_file_site_settings(
-    forum_name: &str,
-    site_subtitle: &str,
-    homepage_new_thread_badges_enabled: bool,
-    homepage_new_reply_badges_enabled: bool,
-    thread_new_reply_badges_enabled: bool,
-    default_theme: &str,
-) {
-    update_settings_file_entries(
-        &[
-            ("forum_name", toml_quote(forum_name)),
-            ("site_subtitle", toml_quote(site_subtitle)),
-            (
-                "homepage_new_thread_badges_enabled",
-                homepage_new_thread_badges_enabled.to_string(),
-            ),
-            (
-                "homepage_new_reply_badges_enabled",
-                homepage_new_reply_badges_enabled.to_string(),
-            ),
-            (
-                "thread_new_reply_badges_enabled",
-                thread_new_reply_badges_enabled.to_string(),
-            ),
-            ("default_theme", toml_quote(default_theme)),
-        ],
-        Some("# ── Network / web server"),
-    );
-}
-
 /// Persist automatic full-backup scheduling and retention settings.
 ///
 /// # Errors
@@ -1400,28 +1343,25 @@ pub fn update_settings_file_auto_full_backup(
     storage_mode: &str,
     split_zip_part_size_gib: u64,
 ) -> anyhow::Result<()> {
-    update_settings_file_entries_result(
-        &[
-            (
-                "auto_full_backup_interval_hours",
-                interval_hours.to_string(),
-            ),
-            (
-                "auto_full_backup_copies_to_keep",
-                copies_to_keep.max(1).to_string(),
-            ),
-            (
-                "auto_full_backup_include_tor_hidden_service_keys",
-                include_tor_hidden_service_keys.to_string(),
-            ),
-            ("auto_full_backup_storage_mode", toml_quote(storage_mode)),
-            (
-                "auto_full_backup_split_zip_part_size_gib",
-                split_zip_part_size_gib.to_string(),
-            ),
-        ],
-        Some("# TLS / HTTPS"),
-    )
+    update_settings_file_entries_result(&[
+        (
+            "auto_full_backup_interval_hours",
+            interval_hours.to_string(),
+        ),
+        (
+            "auto_full_backup_copies_to_keep",
+            copies_to_keep.max(1).to_string(),
+        ),
+        (
+            "auto_full_backup_include_tor_hidden_service_keys",
+            include_tor_hidden_service_keys.to_string(),
+        ),
+        ("auto_full_backup_storage_mode", toml_quote(storage_mode)),
+        (
+            "auto_full_backup_split_zip_part_size_gib",
+            split_zip_part_size_gib.to_string(),
+        ),
+    ])
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -1478,14 +1418,6 @@ pub struct SetupSettingsFileUpdate<'a> {
     pub auto_full_backup_split_zip_part_size_gib: u64,
     /// Runtime-specific setup values.
     pub runtime: SetupRuntimeSettingsUpdate,
-}
-
-/// Persist all setup-owned runtime settings in one atomic settings.toml rewrite.
-///
-/// # Errors
-/// Returns an error if the settings file cannot be read or atomically replaced.
-pub fn update_settings_file_setup(update: &SetupSettingsFileUpdate<'_>) -> anyhow::Result<()> {
-    update_settings_file_setup_with_commit(update, || Ok(()))
 }
 
 /// Persist setup settings, restoring them if the prepared database transaction fails.
@@ -1555,32 +1487,8 @@ pub fn update_settings_file_setup_with_commit(
                 update.auto_full_backup_split_zip_part_size_gib.to_string(),
             ),
         ],
-        Some("# Optional explicit ffmpeg binary path."),
         commit,
     )
-}
-
-/// Persist the configured `FFmpeg` subprocess timeout.
-pub fn update_settings_file_ffmpeg_timeout(timeout_secs: u64) {
-    let timeout_secs = timeout_secs.clamp(MIN_FFMPEG_TIMEOUT_SECS, MAX_FFMPEG_TIMEOUT_SECS);
-    update_settings_file_entries(
-        &[("ffmpeg_timeout_secs", timeout_secs.to_string())],
-        Some("# Optional explicit ffmpeg binary path."),
-    );
-}
-
-/// Persist active-media pruning enablement and size limit.
-pub fn update_settings_file_media_pruning(enabled: bool, max_size_bytes: u64) {
-    update_settings_file_entries(
-        &[
-            ("media_auto_prune_enabled", enabled.to_string()),
-            (
-                "media_max_active_content_size_bytes",
-                max_size_bytes.to_string(),
-            ),
-        ],
-        Some("# Optional explicit ffmpeg binary path."),
-    );
 }
 
 /// Check whether the `cookie_secret` has changed since the last run by comparing

@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [main, master, indev]
+    branches: [main, indev]
   push:
-    branches: [main, master, indev]
+    branches: [main, indev]
   merge_group:
   workflow_dispatch:
 

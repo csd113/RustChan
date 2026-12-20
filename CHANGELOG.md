@@ -16,6 +16,12 @@ working branch and are not part of the latest published download.
 - The built-in Tor service tracks active connections across reconnects and
   respects shutdown requests during startup.
 - Updated Serde to 1.0.230 and serde_json to 1.0.157.
+- Release checks now verify binary replacement, restart and rollback from
+  1.8.1 on all five platforms. Recovery support for 1.7.1 is unchanged.
+- Direct users of the `chan` library may need to update calls to retired
+  settings, database, upload and media helpers. Use `db` for job APIs and
+  `MediaProcessor::new_with_ffmpeg` with the startup detection result.
+  Pooled upload finalization now requires the pending operation ID.
 
 ## RustChan 1.8.1
 

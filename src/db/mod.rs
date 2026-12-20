@@ -52,6 +52,7 @@ pub use admin::*;
 pub use banners::*;
 pub use boards::*;
 pub use fs_ops::*;
+pub(crate) use jobs::persist_thread_prune_intent_in_tx;
 pub use jobs::{
     BackgroundJobSummary, InterruptedJobRecovery, JobFailureState, MediaJobFinish,
     MediaJobSchedule, RecentBackgroundJob, ThreadPruneSchedule, acknowledge_failed_background_jobs,

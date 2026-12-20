@@ -150,23 +150,6 @@ const fn media_size_input_parts(bytes: u64) -> (u64, &'static str) {
 
 /// Renders startup detection cards for media-processing capabilities.
 fn render_media_detection_cards(view: &AdminPanelViewModel<'_>) -> String {
-    let pdf_renderer = view
-        .maintenance
-        .media_detection
-        .pdf_thumbnail_renderer
-        .as_deref()
-        .unwrap_or("none");
-    let pdf_detail = if view
-        .maintenance
-        .media_detection
-        .pdf_thumbnail_renderer
-        .is_some()
-    {
-        format!("selected renderer: {pdf_renderer}")
-    } else {
-        "using built-in generic PDF placeholder thumbnail".to_owned()
-    };
-
     let mut cards = String::new();
     for (label, ok, detail) in [
         (
@@ -194,14 +177,7 @@ fn render_media_detection_cards(view: &AdminPanelViewModel<'_>) -> String {
             view.maintenance.media_detection.av1_encoder.is_detected(),
             "installed build capability; RustChan output uses VP9 + Opus",
         ),
-        (
-            "PDF thumbnails",
-            view.maintenance
-                .media_detection
-                .pdf_thumbnail_renderer
-                .is_some(),
-            &pdf_detail,
-        ),
+        ("PDF thumbnails", true, "selected renderer: hayro (Rust)"),
     ] {
         crate::templates::append_html(
             &mut cards,
