@@ -21,7 +21,6 @@ target/
 *.profdata
 /flamegraph.svg
 /perf.data*
-/criterion/
 # Binaries copied out of target/ and their macOS debug bundles.
 /rustchan-cli
 /rustchan-cli.exe
@@ -29,7 +28,6 @@ target/
 __pycache__/
 *.py[cod]
 /.venv/
-/.pytest_cache/
 /.mypy_cache/
 /.ruff_cache/
 /.cache/
