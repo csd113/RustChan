@@ -172,4 +172,4 @@ If you are reading the README included in a ZIP, open the
 
 These guides describe this checkout. The [changelog](CHANGELOG.md) separates
 unreleased work from published releases; a download may not include every feature
-shown here. This checkout builds RustChan 1.8.1.
+shown here. This checkout builds RustChan 1.8.2.
