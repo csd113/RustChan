@@ -1,15 +1,15 @@
-//! Request lifecycle accounting and shutdown-signal handling.
+//! Request lifecycle accounting and admission.
 
 use futures::StreamExt as _;
 
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 use tracing::Instrument as _;
 
-use super::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT, ScopedDecrement};
+use crate::server::status::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT};
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server::lifecycle");
+const LOG_TARGET: &str = "rustchan_cli::server::server::lifecycle";
 
 /// Response header containing the generated request identifier.
 const REQUEST_ID_HEADER: &str = "x-request-id";
@@ -26,7 +26,7 @@ pub(super) async fn track_requests(
 ) -> axum::response::Response {
     if state.job_queue.cancel.is_cancelled()
         || state.data_access.is_blocked()
-        || (!state.runtime_ready.load(Ordering::Acquire) && req.uri().path() != "/readyz")
+        || (!state.status.is_ready() && req.uri().path() != "/readyz")
     {
         return recovery_unavailable();
     }
@@ -115,35 +115,26 @@ pub(super) async fn track_requests(
     })
 }
 
-/// Wait for a platform shutdown signal.
-pub(super) async fn shutdown_signal() {
-    use tokio::signal;
+// RAII counter guard
+// `IN_FLIGHT` and `ACTIVE_UPLOADS` are decremented inside
+// `track_requests` *after* `.await`.  If the surrounding future is cancelled
+// (e.g. client disconnect, timeout, or panic in a handler), the post-await
+// code never runs and the counters permanently over-count.
+//
+// `ScopedDecrement` ties the decrement to the guard's lifetime so it fires
+// unconditionally via `Drop`, even when the future is dropped mid-flight.
+// The decrement is saturating to prevent underflow on `AtomicU64`.
+/// RAII guard that saturating-decrements an atomic counter when dropped.
+struct ScopedDecrement<'a>(&'a AtomicU64);
 
-    let ctrl_c = async {
-        if let Err(e) = signal::ctrl_c().await {
-            tracing::error!(target: LOG_TARGET, "Failed to listen for Ctrl+C: {e}");
-        }
-    };
-
-    #[cfg(unix)]
-    let terminate = async {
-        match signal::unix::signal(signal::unix::SignalKind::terminate()) {
-            Ok(mut sig) => {
-                let _previous_value = sig.recv().await;
-            }
-            Err(e) => {
-                tracing::error!(target: LOG_TARGET, "Failed to register SIGTERM handler: {e}");
-                std::future::pending::<()>().await;
-            }
-        }
-    };
-
-    #[cfg(not(unix))]
-    let terminate = std::future::pending::<()>();
-
-    tokio::select! {
-        () = ctrl_c => tracing::info!(target: "server", signal = "SIGINT", "Shutdown signal received"),
-        () = terminate => tracing::info!(target: "server", signal = "SIGTERM", "Shutdown signal received"),
+impl Drop for ScopedDecrement<'_> {
+    fn drop(&mut self) {
+        // Saturating decrement: try_update retries on spurious failure.
+        let _previous_value = self
+            .0
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| {
+                Some(v.saturating_sub(1))
+            });
     }
 }
 

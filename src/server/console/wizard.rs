@@ -14,7 +14,10 @@ use std::io::BufRead;
 ///
 /// Returns an operator-facing message when validation, password hashing,
 /// database mutation, or required filesystem bookkeeping fails.
-pub fn execute(request: &OperationRequest, pool: &DbPool) -> Result<String, String> {
+pub(in crate::server) fn execute(
+    request: &OperationRequest,
+    pool: &DbPool,
+) -> Result<String, String> {
     execute_inner(request, pool).map_err(|error| {
         tracing::error!(target: "console", operation = ?request, error = %error, "Console operation failed");
         error.to_string()
@@ -366,7 +369,7 @@ fn redraw_prompt(label: &str, value: &str, secret: bool) {
 }
 
 /// First-run account bootstrap shown before the full-screen console starts.
-pub fn prompt_create_first_admin(
+pub(in crate::server) fn prompt_create_first_admin(
     pool: &DbPool,
     reader: &mut dyn BufRead,
     cancel: &tokio_util::sync::CancellationToken,

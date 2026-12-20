@@ -1,7 +1,7 @@
 //! Typed state and keyboard transitions for the full-screen console.
 
 use super::browse::ViewFilter;
-pub use super::forms::{FieldValue, FormField, FormFieldId, FormKind, FormState};
+pub(in crate::server) use super::forms::{FieldValue, FormField, FormKind, FormState};
 use super::forms::{FormAction, handle_form_key};
 use super::input::KeyEvent;
 use super::telemetry::{TaskRow, timestamp};
@@ -13,13 +13,13 @@ const NOTICE_TTL: Duration = Duration::from_secs(8);
 
 /// Whether the terminal can display the console and its dialogs.
 #[must_use]
-pub const fn terminal_is_usable(width: u16, height: u16) -> bool {
+pub(in crate::server) const fn terminal_is_usable(width: u16, height: u16) -> bool {
     width >= 44 && height >= 14
 }
 
 /// Primary console destination.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Screen {
+pub(in crate::server) enum Screen {
     /// Live operational overview.
     #[default]
     Dashboard,
@@ -54,7 +54,7 @@ impl Screen {
 
 /// Severity attached to operator feedback.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NoticeSeverity {
+pub(in crate::server) enum NoticeSeverity {
     /// Successful administrative action.
     Success,
     /// Neutral progress or refresh information.
@@ -69,7 +69,7 @@ pub enum NoticeSeverity {
     clippy::partial_pub_fields,
     reason = "preserve the existing feedback presentation API while keeping creation time private so callers cannot bypass notice expiry bookkeeping"
 )]
-pub struct Notice {
+pub(in crate::server) struct Notice {
     /// Visual and semantic severity.
     pub severity: NoticeSeverity,
     /// Human-readable outcome.
@@ -97,7 +97,7 @@ impl Notice {
 
 /// Selection state for the board table.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BoardListState {
+pub(in crate::server) struct BoardListState {
     /// Selected row, when at least one board exists.
     pub selected: Option<usize>,
     /// Identity retained across statistics refreshes.
@@ -108,7 +108,7 @@ pub struct BoardListState {
 
 impl BoardListState {
     /// Keep the selected board stable when rows are inserted or removed.
-    pub fn reconcile_rows(&mut self, rows: &[(String, i64, i64)]) {
+    pub(in crate::server) fn reconcile_rows(&mut self, rows: &[(String, i64, i64)]) {
         if let Some(short) = &self.selected_short
             && let Some(index) = rows.iter().position(|(name, _, _)| name == short)
         {
@@ -122,7 +122,7 @@ impl BoardListState {
     }
 
     /// Reconcile selection after the backing row count changes.
-    pub fn reconcile(&mut self, row_count: usize) {
+    pub(in crate::server) fn reconcile(&mut self, row_count: usize) {
         self.selected = match (self.selected, row_count) {
             (_, 0) => None,
             (Some(selected), count) => Some(selected.min(count.saturating_sub(1))),
@@ -166,7 +166,7 @@ impl BoardListState {
 
 /// Scroll and follow state for the live log viewer.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LogViewState {
+pub(in crate::server) struct LogViewState {
     /// Number of rows held above the newest line.
     pub rows_from_bottom: usize,
     /// Horizontal column offset.
@@ -190,7 +190,7 @@ impl Default for LogViewState {
 
 /// Modal content layered over the active screen.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Dialog {
+pub(in crate::server) enum Dialog {
     /// Read-only contextual details, never raw payloads.
     Inspect {
         /// Human-readable title.
@@ -218,7 +218,7 @@ pub enum Dialog {
 
 /// Complete interaction state shared by input and render tasks.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ConsoleState {
+pub(in crate::server) struct ConsoleState {
     /// Active primary screen.
     pub screen: Screen,
     /// Optional modal dialog.
@@ -253,7 +253,7 @@ pub struct ConsoleState {
 
 impl ConsoleState {
     /// Reconcile filtered selections with the latest authoritative snapshot.
-    pub fn reconcile_data(&mut self, stats: &super::ChanStats) {
+    pub(in crate::server) fn reconcile_data(&mut self, stats: &super::ChanStats) {
         let boards = self.board_filter.boards(&stats.board_rows);
         self.board_filter.row_count = boards.len();
         self.boards.reconcile_rows(&boards);
@@ -279,7 +279,7 @@ impl ConsoleState {
     }
 
     /// Return the search state for the current destination.
-    pub const fn active_filter(&mut self) -> Option<&mut ViewFilter> {
+    pub(in crate::server) const fn active_filter(&mut self) -> Option<&mut ViewFilter> {
         match self.screen {
             Screen::Boards => Some(&mut self.board_filter),
             Screen::Tasks => Some(&mut self.task_filter),
@@ -345,7 +345,7 @@ impl ConsoleState {
     }
 
     /// Remove a transient notice after its display period.
-    pub fn expire_notice(&mut self, now: Instant) {
+    pub(in crate::server) fn expire_notice(&mut self, now: Instant) {
         if self
             .notice
             .as_ref()
@@ -356,7 +356,11 @@ impl ConsoleState {
     }
 
     /// Replace the current notice with a new message.
-    pub fn set_notice(&mut self, severity: NoticeSeverity, message: impl Into<String>) {
+    pub(in crate::server) fn set_notice(
+        &mut self,
+        severity: NoticeSeverity,
+        message: impl Into<String>,
+    ) {
         let message = super::logs::safe_log_line(&message.into());
         self.notice = Some(Notice::new(
             severity,
@@ -365,7 +369,11 @@ impl ConsoleState {
     }
 
     /// Complete a background operation and return to its most useful screen.
-    pub fn finish_operation(&mut self, request: &OperationRequest, result: Result<String, String>) {
+    pub(in crate::server) fn finish_operation(
+        &mut self,
+        request: &OperationRequest,
+        result: Result<String, String>,
+    ) {
         self.dialog = None;
         match result {
             Ok(message) => {
@@ -390,7 +398,7 @@ impl ConsoleState {
     }
 
     /// Route one input event and return any side effect for the server runtime.
-    pub fn handle_key(
+    pub(in crate::server) fn handle_key(
         &mut self,
         key: &KeyEvent,
         board_count: usize,
@@ -798,7 +806,7 @@ impl ConsoleState {
 
 /// Effect requested by a state transition.
 #[derive(Clone, PartialEq, Eq)]
-pub enum ConsoleAction {
+pub(in crate::server) enum ConsoleAction {
     /// No server-side work is needed.
     None,
     /// Refresh the statistics snapshot immediately.
@@ -828,7 +836,7 @@ impl fmt::Debug for ConsoleAction {
 
 /// Fully validated administrative operation.
 #[derive(Clone, PartialEq, Eq)]
-pub enum OperationRequest {
+pub(in crate::server) enum OperationRequest {
     /// Create a new board.
     CreateBoard {
         /// Normalized URL segment.
@@ -883,7 +891,7 @@ impl OperationRequest {
 
     /// Return whether completion changes statistics shown in the console.
     #[must_use]
-    pub const fn refreshes_stats(&self) -> bool {
+    pub(in crate::server) const fn refreshes_stats(&self) -> bool {
         matches!(
             self,
             Self::CreateBoard {

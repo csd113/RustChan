@@ -11,6 +11,23 @@
 
 mod events;
 
+/// The old CLI and library compiled shared modules under distinct crate names.
+/// Select the original static target once per event, without allocating or
+/// changing subscriber filters for applications that embed the library.
+pub(crate) static CLI_LOGGING: AtomicBool = AtomicBool::new(false);
+
+/// Retain both sets of tracing call sites when a module has a single owner.
+macro_rules! core_event {
+    ($level:ident, $module:literal, $($fields:tt)+) => {
+        if $crate::logging::CLI_LOGGING.load(::std::sync::atomic::Ordering::Relaxed) {
+            tracing::$level!(target: concat!("rustchan_cli::", $module), $($fields)+);
+        } else {
+            tracing::$level!(target: concat!("chan::", $module), $($fields)+);
+        }
+    };
+}
+pub(crate) use core_event;
+
 use events::{
     LogEventFields, TOR_DESCRIPTOR_TIMEOUT_SUPPRESSION_WINDOW, TorDescriptorTimeoutLimiter,
     is_external_source, is_tor_target, prepare_event_fields, write_event_fields,
@@ -48,7 +65,7 @@ static CONSOLE_MUTEX: LazyLock<parking_lot::Mutex<()>> =
 //
 // Module-level mutex-held Options own the guards without requiring callers
 // to thread them through their own state, and without changing
-// the public `init_logging(&Path)` signature.
+// the logging initialization signature.
 /// Keeps the main log writer's background worker alive for the process lifetime.
 static MAIN_FILE_GUARD: parking_lot::Mutex<Option<tracing_appender::non_blocking::WorkerGuard>> =
     parking_lot::Mutex::new(None);
@@ -58,9 +75,9 @@ static DEPENDENCY_FILE_GUARD: parking_lot::Mutex<
 > = parking_lot::Mutex::new(None);
 
 /// Fallback main-log filename used when daily rotation cannot be initialized.
-pub const MAIN_LOG_FALLBACK_FILE_NAME: &str = "rustchan.log";
+const MAIN_LOG_FALLBACK_FILE_NAME: &str = "rustchan.log";
 /// Filename used for third-party dependency logs.
-pub const DEPENDENCY_LOG_FILE_NAME: &str = "dep_log.log";
+const DEPENDENCY_LOG_FILE_NAME: &str = "dep_log.log";
 
 // TTY detection
 /// Whether standard output was an interactive terminal at startup.
@@ -73,7 +90,7 @@ static ANSI_ENABLED: AtomicBool = AtomicBool::new(false);
 /// Used by the log formatter and `console.rs` to decide whether to emit ANSI
 /// escape codes. Always `false` when output is piped, redirected, or captured
 /// by a process supervisor like systemd.
-pub fn is_tty() -> bool {
+pub(crate) fn is_tty() -> bool {
     IS_TTY.load(Ordering::Relaxed)
 }
 
@@ -82,10 +99,11 @@ pub fn is_tty() -> bool {
 ///
 /// On Windows this also probes/enables virtual terminal
 /// processing so raw colour sequences are not printed literally.
-pub fn ansi_enabled() -> bool {
+pub(crate) fn ansi_enabled() -> bool {
     ANSI_ENABLED.load(Ordering::Relaxed)
 }
 
+/// Windows needs virtual terminal support for ANSI output.
 #[cfg(windows)]
 fn detect_ansi_enabled(tty: bool) -> bool {
     if !tty {
@@ -108,7 +126,7 @@ const fn detect_ansi_enabled(tty: bool) -> bool {
 static TUI_ACTIVE: AtomicBool = AtomicBool::new(false);
 
 /// Records whether the full-screen terminal interface currently owns stdout.
-pub fn set_tui_active(active: bool) {
+pub(crate) fn set_tui_active(active: bool) {
     // Let an in-flight log writer finish before the console takes the screen.
     // Cleanup must remain lock-free here: a panic hook may run from a writer
     // that already holds CONSOLE_MUTEX.
@@ -117,7 +135,7 @@ pub fn set_tui_active(active: bool) {
 }
 
 /// Returns whether the full-screen terminal interface currently owns stdout.
-pub fn is_tui_active() -> bool {
+pub(crate) fn is_tui_active() -> bool {
     TUI_ACTIVE.load(Ordering::Relaxed)
 }
 
@@ -151,7 +169,7 @@ pub fn dependency_log_path(log_dir: &Path) -> PathBuf {
 
 /// Returns whether a path names a current or rotated `RustChan` main log.
 #[must_use]
-pub fn is_main_log_file(path: &Path) -> bool {
+pub(crate) fn is_main_log_file(path: &Path) -> bool {
     let Some(file_name) = path.file_name().and_then(|name| name.to_str()) else {
         return false;
     };
@@ -169,7 +187,7 @@ pub fn is_main_log_file(path: &Path) -> bool {
 ///
 /// # Errors
 /// Returns a message naming the failed filesystem step.
-pub fn read_log_tail(path: &Path, max_bytes: usize) -> Result<(String, bool), String> {
+pub(crate) fn read_log_tail(path: &Path, max_bytes: usize) -> Result<(String, bool), String> {
     let mut file = std::fs::File::open(path).map_err(|error| format!("Open log: {error}"))?;
     let length = file
         .metadata()
@@ -563,8 +581,10 @@ fn write_output<'a, W: MakeWriter<'a>>(
 ///    are hidden from the terminal/main log.
 ///    Independent of the console lock; uses `tracing-appender`'s own lock.
 ///
-pub fn init_logging(log_dir: &Path) {
+pub fn init_logging(log_dir: &Path, plain_console: bool) {
     use std::io::IsTerminal as _;
+
+    CLI_LOGGING.store(true, Ordering::Relaxed);
 
     let tty = io::stdout().is_terminal();
     IS_TTY.store(tty, Ordering::Relaxed);
@@ -572,7 +592,7 @@ pub fn init_logging(log_dir: &Path) {
         detect_ansi_enabled(tty)
             && std::env::var_os("NO_COLOR").is_none()
             && std::env::var("TERM").is_ok_and(|term| term != "dumb")
-            && !crate::server::console::capabilities::plain(),
+            && !plain_console,
         Ordering::Relaxed,
     );
 
@@ -627,7 +647,7 @@ pub fn init_logging(log_dir: &Path) {
 ///
 /// Used for banners, install-hint blocks, and stats sections that are already
 /// fully formatted including their own newlines.
-pub fn console_print_raw(block: &str) {
+pub(crate) fn console_print_raw(block: &str) {
     let _guard = CONSOLE_MUTEX.lock();
     drop(write!(io::stdout(), "{block}"));
     drop(io::stdout().flush());
@@ -637,7 +657,7 @@ pub fn console_print_raw(block: &str) {
 ///
 /// The lock is released before returning so the subsequent blocking `read_line`
 /// call does not prevent log events from being written while waiting for input.
-pub fn console_prompt(msg: &str) {
+pub(crate) fn console_prompt(msg: &str) {
     let _guard = CONSOLE_MUTEX.lock();
     drop(write!(io::stdout(), "{msg}"));
     drop(io::stdout().flush());

@@ -5,7 +5,7 @@ use crate::{
 
 /// Validate a signed public form token, binding it to the cookie when present.
 #[must_use]
-pub fn validate_csrf(cookie_token: Option<&str>, form_token: &str) -> bool {
+pub(crate) fn validate_csrf(cookie_token: Option<&str>, form_token: &str) -> bool {
     if form_token.is_empty() {
         return false;
     }
@@ -26,7 +26,7 @@ pub fn validate_csrf(cookie_token: Option<&str>, form_token: &str) -> bool {
 
 /// Validates a signed CSRF token for the supplied session scope.
 #[must_use]
-pub fn validate_signed_csrf(
+pub(crate) fn validate_signed_csrf(
     cookie_token: Option<&str>,
     scope: Option<&str>,
     form_token: &str,

@@ -1,20 +1,20 @@
 /// Phase codes stored in `BackupProgress::phase`.
-pub mod backup_phase {
+pub(crate) mod backup_phase {
     /// No backup operation is running.
-    pub const IDLE: u64 = 0;
+    pub(crate) const IDLE: u64 = 0;
     /// The database snapshot is being created.
-    pub const SNAPSHOT_DB: u64 = 1;
+    pub(crate) const SNAPSHOT_DB: u64 = 1;
     /// Files are being counted before compression.
-    pub const COUNT_FILES: u64 = 2;
+    pub(crate) const COUNT_FILES: u64 = 2;
     /// Backup contents are being compressed.
-    pub const COMPRESS: u64 = 3;
+    pub(crate) const COMPRESS: u64 = 3;
     /// The backup operation completed.
-    pub const DONE: u64 = 5;
+    pub(crate) const DONE: u64 = 5;
 }
 
 /// Shared atomic progress state for backup operations.
 #[derive(Debug)]
-pub struct BackupProgress {
+pub(crate) struct BackupProgress {
     /// Last automatic full-backup outcome and monotonic finish time in this process.
     pub automatic_outcome: parking_lot::Mutex<Option<(bool, std::time::Instant)>>,
     /// Current backup phase code.
@@ -32,7 +32,7 @@ pub struct BackupProgress {
 impl BackupProgress {
     /// Creates idle backup progress with all counters set to zero.
     #[must_use]
-    pub const fn new() -> Self {
+    pub(crate) const fn new() -> Self {
         use std::sync::atomic::AtomicU64;
         Self {
             automatic_outcome: parking_lot::Mutex::new(None),
@@ -45,7 +45,7 @@ impl BackupProgress {
     }
 
     /// Clears all counters and publishes a new backup phase.
-    pub fn reset(&self, phase: u64) {
+    pub(crate) fn reset(&self, phase: u64) {
         use std::sync::atomic::Ordering::{Relaxed, Release};
         self.files_done.store(0, Relaxed);
         self.files_total.store(0, Relaxed);

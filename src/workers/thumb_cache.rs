@@ -6,7 +6,7 @@ use tracing::warn;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 /// Result of one database-aware thumbnail-cache eviction pass.
-pub struct ThumbCacheEvictionReport {
+pub(crate) struct ThumbCacheEvictionReport {
     /// Bytes in all inspected thumbnail files before eviction.
     pub total_before_bytes: u64,
     /// Bytes remaining after all safe candidates were considered.
@@ -50,7 +50,7 @@ fn referenced_thumbnail_paths(
 /// # Errors
 /// Returns an error if current thumbnail references cannot be loaded. In that
 /// fail-closed case no filesystem deletion is attempted.
-pub fn evict_thumb_cache(
+pub(crate) fn evict_thumb_cache(
     conn: &rusqlite::Connection,
     upload_dir: &str,
     max_bytes: u64,
@@ -147,7 +147,7 @@ pub fn evict_thumb_cache(
             }
             Err(e) => {
                 warn!(
-                    target: concat!(env!("CARGO_CRATE_NAME"), "::workers"),
+                    target: "rustchan_cli::workers",
                     "evict_thumb_cache: failed to delete {:?}: {}",
                     path,
                     e

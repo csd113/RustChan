@@ -5,7 +5,7 @@ use super::telemetry::{TaskRow, TaskState};
 
 /// Search and secondary filter state local to a screen.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ViewFilter {
+pub(in crate::server) struct ViewFilter {
     /// Case-insensitive substring query.
     pub query: String,
     /// Whether keystrokes belong to the search editor.
@@ -18,7 +18,7 @@ pub struct ViewFilter {
 
 impl ViewFilter {
     /// Route search editing before global shortcuts; cap paste and controls.
-    pub fn edit(&mut self, key: &KeyEvent) {
+    pub(in crate::server) fn edit(&mut self, key: &KeyEvent) {
         match key {
             KeyEvent::Character(character) | KeyEvent::RepeatCharacter(character)
                 if !character.is_control() =>
@@ -66,13 +66,13 @@ impl ViewFilter {
 
     /// Match a label against the current literal query.
     #[must_use]
-    pub fn matches(&self, value: &str) -> bool {
+    pub(in crate::server) fn matches(&self, value: &str) -> bool {
         self.query.is_empty() || value.to_lowercase().contains(&self.query.to_lowercase())
     }
 
     /// Return the explicit task-state filter label.
     #[must_use]
-    pub const fn task_label(&self) -> &'static str {
+    pub(in crate::server) const fn task_label(&self) -> &'static str {
         match self.mode % 4 {
             1 => "Active",
             2 => "Failed",
@@ -83,7 +83,7 @@ impl ViewFilter {
 
     /// Test task state and nonsecret fields against this filter.
     #[must_use]
-    pub fn task_matches(&self, task: &TaskRow) -> bool {
+    pub(in crate::server) fn task_matches(&self, task: &TaskRow) -> bool {
         let state_matches = match self.mode % 4 {
             1 => matches!(task.state, TaskState::Queued | TaskState::Running),
             2 => task.state == TaskState::Failed,
@@ -99,7 +99,7 @@ impl ViewFilter {
 
     /// Return the explicit log-severity filter label.
     #[must_use]
-    pub const fn log_label(&self) -> &'static str {
+    pub(in crate::server) const fn log_label(&self) -> &'static str {
         match self.mode % 4 {
             1 => "Warning + error",
             2 => "Error",
@@ -110,7 +110,7 @@ impl ViewFilter {
 
     /// Match retained log records by level and text.
     #[must_use]
-    pub fn log_matches(&self, line: &str) -> bool {
+    pub(in crate::server) fn log_matches(&self, line: &str) -> bool {
         let level = log_level(line);
         let severity = match self.mode % 4 {
             1 => matches!(level, "WARN" | "ERROR"),
@@ -123,7 +123,7 @@ impl ViewFilter {
 
     /// Project and deterministically sort the existing board-count records.
     #[must_use]
-    pub fn boards(&self, rows: &[(String, i64, i64)]) -> Vec<(String, i64, i64)> {
+    pub(in crate::server) fn boards(&self, rows: &[(String, i64, i64)]) -> Vec<(String, i64, i64)> {
         let mut visible: Vec<_> = rows
             .iter()
             .filter(|row| self.matches(&row.0))

@@ -26,7 +26,7 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 /// Retain the implicit target of these events before extraction from the admin root.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::handlers::admin");
+const LOG_TARGET: &str = "rustchan_cli::server::handlers::admin";
 
 // GET /admin/panel
 /// Query params accepted by GET /admin/panel.
@@ -529,7 +529,9 @@ fn post_url_for_job(conn: &rusqlite::Connection, post_id: i64) -> Option<String>
         |row| Ok((row.get::<_, String>(0)?, row.get::<_, i64>(1)?)),
     )
     .ok()
-    .map(|(board_short, thread_id)| format!("/{board_short}/thread/{thread_id}#p{post_id}"))
+    .map(|(board_short, thread_id)| {
+        crate::utils::redirect::thread_post_url(&board_short, thread_id, post_id, None)
+    })
 }
 
 fn background_job_display_name(job_type: &str) -> &str {
@@ -1608,7 +1610,7 @@ pub(in crate::server) async fn admin_panel(
     // Read onion address before entering spawn_blocking — await is not allowed
     // inside the synchronous closure.
     let onion_address_val: Option<String> = if CONFIG.enable_tor_support {
-        state.onion_address.read().await.clone()
+        state.status.onion_address.read().await.clone()
     } else {
         None
     };

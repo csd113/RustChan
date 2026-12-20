@@ -6,7 +6,7 @@ use axum::{
 };
 
 /// Redirects non-root paths with trailing slashes to their canonical form.
-pub async fn normalize_trailing_slash(req: Request, next: Next) -> Response {
+pub(crate) async fn normalize_trailing_slash(req: Request, next: Next) -> Response {
     let uri = req.uri();
     let path = uri.path();
 

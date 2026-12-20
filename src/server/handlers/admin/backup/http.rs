@@ -1,5 +1,5 @@
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::handlers::admin::backup::http");
+const LOG_TARGET: &str = "rustchan_cli::handlers::admin::backup::http";
 
 use super::{BOARD_BACKUP_RESTORE_SECTION, FULL_BACKUP_RESTORE_SECTION, safety};
 use crate::error::{AppError, Result};

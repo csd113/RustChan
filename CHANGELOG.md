@@ -5,6 +5,18 @@ upgrade, use [setup](SETUP.md), [backups](docs/backups.md), and
 [software updates](docs/software-updates.md). Unreleased entries describe the
 working branch and are not part of the latest published download.
 
+## Unreleased
+
+- Post numbers in board previews and search results open the right page of
+  replies. Quotes work even when the post is off the page and JavaScript is off.
+- Browser setup loads a preset in one step. Review shows who can read and
+  post on the first board and whether CAPTCHA is on.
+- Choose **Read** to open a Markdown attachment up to 128 KiB in a separate
+  reader. The reader and the original download both require board access.
+- The built-in Tor service tracks active connections across reconnects and
+  respects shutdown requests during startup.
+- Updated Serde to 1.0.230 and serde_json to 1.0.157.
+
 ## RustChan 1.8.1
 
 - Fixed periodic “503 Service Unavailable” responses when background file recovery

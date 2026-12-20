@@ -8,7 +8,7 @@ use tokio::sync::{Notify, mpsc};
 
 /// Terminal input vocabulary consumed by the console state machine.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum KeyEvent {
+pub(in crate::server) enum KeyEvent {
     /// Printable character.
     Character(char),
     /// Auto-repeated text, usable for editing but not global/modal actions.
@@ -164,7 +164,10 @@ fn map_event(event: Event) -> Option<KeyEvent> {
 /// # Errors
 ///
 /// Returns an error if the operating system refuses to create the thread.
-pub fn spawn(tx: mpsc::Sender<KeyEvent>, redraw: Arc<Notify>) -> std::io::Result<()> {
+pub(in crate::server) fn spawn(
+    tx: mpsc::Sender<KeyEvent>,
+    redraw: Arc<Notify>,
+) -> std::io::Result<()> {
     let input_thread = std::thread::Builder::new()
         .name("console-input".into())
         .spawn(move || loop {

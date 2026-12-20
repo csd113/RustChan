@@ -14,7 +14,7 @@ use crate::config::CONFIG;
 use crate::handlers::admin::{BackupListKind, full_backup_dir, list_backup_files};
 use crate::middleware::AppState;
 
-use super::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT};
+use crate::server::status::{ACTIVE_IPS, ACTIVE_UPLOADS, IN_FLIGHT, REQUEST_COUNT};
 
 #[derive(Serialize)]
 /// Minimal liveness response.
@@ -171,7 +171,7 @@ async fn readyz_response(state: AppState, include_details: bool) -> Response {
     .unwrap_or((false, false, 0, false, None));
 
     let tor_onion_ready = if CONFIG.enable_tor_support {
-        state.onion_address.read().await.is_some()
+        state.status.onion_address.read().await.is_some()
     } else {
         false
     };
@@ -217,7 +217,7 @@ async fn metrics_response(state: AppState) -> Response {
     let backup = &state.backup_progress;
     let media_reconcile = crate::media::reconcile::metrics_snapshot();
     let tor_onion_ready = if CONFIG.enable_tor_support {
-        state.onion_address.read().await.is_some()
+        state.status.onion_address.read().await.is_some()
     } else {
         false
     };

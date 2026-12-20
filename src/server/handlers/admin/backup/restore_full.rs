@@ -411,12 +411,12 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
             let rel_name = match banner::validate_banner_restore_entry_name(rel) {
                 Ok(value) => value,
                 Err(error) => {
-                    warn!("{suspicious_entry_log}: skipping suspicious entry '{name}': {error}");
+                    warn!(target: "rustchan_cli::server::handlers::admin::backup::restore_full", "{suspicious_entry_log}: skipping suspicious entry '{name}': {error}");
                     continue;
                 }
             };
             if entry.is_dir() {
-                warn!("{suspicious_entry_log}: skipping banner directory entry '{name}'");
+                warn!(target: "rustchan_cli::server::handlers::admin::backup::restore_full", "{suspicious_entry_log}: skipping banner directory entry '{name}'");
                 continue;
             }
             banner_extracted = true;
@@ -665,7 +665,7 @@ pub(super) fn execute_full_restore<R: std::io::Read + Seek>(
             Ok(fresh_sid)
         }
         Err(error) => {
-            warn!("{session_warning_log} committed, but could not create session: {error}");
+            warn!(target: "rustchan_cli::server::handlers::admin::backup::restore_full", "{session_warning_log} committed, but could not create session: {error}");
             Ok(String::new())
         }
     }

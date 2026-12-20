@@ -164,6 +164,10 @@ pub(super) fn public_routes() -> Router<AppState> {
             get(crate::handlers::board::redirect_to_post),
         )
         .route(
+            "/{board}/post/{post_id}/read",
+            get(crate::handlers::board::read_markdown),
+        )
+        .route(
             "/{board}/thread/{id}/updates",
             get(crate::handlers::thread::thread_updates),
         )

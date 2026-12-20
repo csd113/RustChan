@@ -106,7 +106,9 @@ impl MediaProcessor {
     pub fn new() -> Self {
         let available = ffmpeg::detect_ffmpeg();
         if !available {
-            tracing::warn!(
+            crate::logging::core_event!(
+                warn,
+                "media",
                 "ffmpeg not found — video transcoding and video thumbnails are disabled."
             );
         }
@@ -196,7 +198,9 @@ impl MediaProcessor {
                 .context("conversion step failed")?
         };
 
-        tracing::debug!(
+        crate::logging::core_event!(
+            debug,
+            "media",
             "media: {} → {} (converted={}, {}→{}B)",
             mime,
             conv.final_mime,
@@ -231,14 +235,16 @@ impl MediaProcessor {
                 Some(path)
             }
             Ok(_) => {
-                tracing::warn!(
+                crate::logging::core_event!(
+                    warn,
+                    "media",
                     media_mime = conv.final_mime,
                     "thumbnail generator returned no regular output; preserving original without a thumbnail"
                 );
                 None
             }
             Err(e) => {
-                tracing::warn!(
+                crate::logging::core_event!(warn, "media",
                     error = %e,
                     media_mime = conv.final_mime,
                     "thumbnail generation failed; preserving original without a thumbnail"

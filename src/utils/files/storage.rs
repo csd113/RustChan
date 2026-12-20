@@ -296,7 +296,11 @@ fn prepare_processor_input(
         match strip_jpeg_exif_file(input_path, tmp.path()) {
             Ok(()) => {}
             Err(error) => {
-                tracing::warn!("JPEG EXIF strip failed ({error}); using original bytes");
+                crate::logging::core_event!(
+                    warn,
+                    "utils::files::storage",
+                    "JPEG EXIF strip failed ({error}); using original bytes"
+                );
                 std::fs::copy(input_path, tmp.path())
                     .context("Failed to copy original JPEG into processor temp file")
                     .map(|_completed_value| ())?;
@@ -609,7 +613,9 @@ fn final_processed_size_within_limit(
         })?
         .len();
     if final_size != processed.final_size {
-        tracing::debug!(
+        crate::logging::core_event!(
+            debug,
+            "utils::files::storage",
             processed_bytes = processed.final_size,
             final_bytes = final_size,
             "stored upload size changed after post-processing"
@@ -636,7 +642,7 @@ fn cleanup_processed_outputs(processed: &crate::media::ProcessedMedia) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
             Err(error) => {
-                tracing::warn!(
+                crate::logging::core_event!(warn, "utils::files::storage",
                     path = %path.display(),
                     error = %error,
                     "failed to remove oversized processed upload output"
@@ -939,7 +945,7 @@ fn refine_webm_mime(
         Ok(crate::media::probe::StreamKind::Video) => "video/webm".to_owned(),
         Ok(crate::media::probe::StreamKind::AudioOnly) => "audio/webm".to_owned(),
         Err(error) => {
-            tracing::warn!(path = %input_path.display(), error = %error,
+            crate::logging::core_event!(warn, "utils::files::storage", path = %input_path.display(), error = %error,
                 "WebM stream kind is ambiguous; storing as a neutral download");
             AMBIGUOUS_WEBM_MIME.to_owned()
         }

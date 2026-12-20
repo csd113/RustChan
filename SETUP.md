@@ -56,9 +56,9 @@ You can also change the site name there.
 If no terminal questions appear and no administrator exists, use the browser
 wizard at <http://localhost:8080/setup>:
 
-1. Choose **Local/testing**, then **load defaults** for a local trial.
+1. Choose **Local/testing** for a local trial. Loading a preset resets the form.
 2. Enter the site name, administrator username and password, and first board.
-3. Select **review setup**, check the details, then **finish setup**.
+3. Select **review setup**, check **Board access** and **Network**, then **finish setup**.
 4. Open the home page and sign in to the admin panel.
 
 The browser wizard is available only until the first administrator is created.

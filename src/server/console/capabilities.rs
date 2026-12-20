@@ -38,7 +38,7 @@ pub fn configure(mode: Mode, ascii: bool) {
 
 /// Whether full-screen input/output is available under the selected policy.
 #[must_use]
-pub fn interactive() -> bool {
+pub(in crate::server) fn interactive() -> bool {
     let available = MODE.load(Ordering::Relaxed) <= 1
         && std::io::stdin().is_terminal()
         && std::io::stdout().is_terminal()
@@ -50,7 +50,7 @@ pub fn interactive() -> bool {
 
 /// Whether periodic plain operational summaries were explicitly selected.
 #[must_use]
-pub fn plain() -> bool {
+pub(in crate::server) fn plain() -> bool {
     MODE.load(Ordering::Relaxed) == 2
 }
 

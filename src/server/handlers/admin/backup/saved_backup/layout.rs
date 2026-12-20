@@ -61,7 +61,7 @@ impl Drop for IncompleteBackup {
         if let Some(path) = &self.path
             && let Err(error) = std::fs::remove_dir_all(path)
         {
-            tracing::warn!(path = %path.display(), %error, "Could not clean incomplete backup");
+            tracing::warn!(target: "rustchan_cli::server::handlers::admin::backup::saved_backup::layout", path = %path.display(), %error, "Could not clean incomplete backup");
         }
     }
 }

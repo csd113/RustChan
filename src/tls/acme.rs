@@ -58,12 +58,12 @@ pub(super) fn build_acme_acceptor(
     }
 
     if cfg.staging {
-        tracing::warn!(
+        tracing::warn!(target: "rustchan_cli::tls::acme",
             "TLS/ACME: staging=true is set — certificates will NOT be trusted by browsers. \n Set staging = false in [tls.acme] once you have verified the ACME flow."
         );
     }
 
-    tracing::info!(
+    tracing::info!(target: "rustchan_cli::tls::acme",
         "TLS/ACME: configuring for domains {:?} (staging={})",
         cfg.domains,
         cfg.staging
@@ -82,7 +82,7 @@ pub(super) fn build_acme_acceptor(
     if let Some(email) = &cfg.email {
         acme_cfg = acme_cfg.contact_push(format!("mailto:{email}"));
     } else {
-        tracing::warn!(
+        tracing::warn!(target: "rustchan_cli::tls::acme",
             "TLS/ACME: no contact email configured;
              Let's Encrypt recommends providing one for expiry notifications"
         );
@@ -143,22 +143,22 @@ where
     EA: Debug + Send + 'static,
 {
     use futures::StreamExt as _;
-    tracing::info!("TLS/ACME: event loop started ({env_label})");
+    tracing::info!(target: "rustchan_cli::tls::acme", "TLS/ACME: event loop started ({env_label})");
     loop {
         let event = state.next().await;
         match event {
             Some(Ok(event)) => {
-                tracing::info!("TLS/ACME [{env_label}]: {event:?}");
+                tracing::info!(target: "rustchan_cli::tls::acme", "TLS/ACME [{env_label}]: {event:?}");
             }
             Some(Err(err)) => {
                 // Log at warn — ACME errors are often transient (DNS not
                 // propagated yet, rate limit briefly exceeded, etc.). The
                 // state machine will retry automatically.
-                tracing::warn!("TLS/ACME [{env_label}] error: {err:?}");
+                tracing::warn!(target: "rustchan_cli::tls::acme", "TLS/ACME [{env_label}] error: {err:?}");
             }
             None => {
                 // Stream closed — this is normal during a clean shutdown.
-                tracing::info!("TLS/ACME [{env_label}]: event loop terminated");
+                tracing::info!(target: "rustchan_cli::tls::acme", "TLS/ACME [{env_label}]: event loop terminated");
                 break;
             }
         }

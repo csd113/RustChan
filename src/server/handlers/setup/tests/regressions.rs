@@ -9,6 +9,29 @@ use axum::http::HeaderMap;
 use axum_extra::extract::cookie::{Cookie, CookieJar};
 
 #[test]
+fn setup_review_shows_actual_access_after_a_preset_override() -> anyhow::Result<()> {
+    let mut form = SetupWizardForm::defaults_for(SetupPreset::Private);
+    form.board_visibility = crate::models::BoardAccessMode::Public;
+    let parsed = parse_setup_form(&form, 1).map_err(|errors| anyhow::anyhow!(errors.join(" ")))?;
+    let (_, csrf) = super::ensure_setup_csrf(
+        CookieJar::new(),
+        &HeaderMap::new(),
+        crate::middleware::SecureCookieContext::default(),
+    );
+    let state = crate::db::SetupState {
+        access: crate::db::SetupAccess::Reopened,
+        admin_count: 1,
+        board_count: 0,
+        completed: true,
+        reopened: true,
+    };
+    let page = super::setup_review_page(&csrf, state, &form, &parsed, None);
+    anyhow::ensure!(page.contains("<dt>Board access</dt><dd>Public</dd>"));
+    anyhow::ensure!(page.contains(r#"name="board_visibility" value="public""#));
+    Ok(())
+}
+
+#[test]
 fn setup_rejects_limits_that_cannot_be_saved_or_uploaded() -> anyhow::Result<()> {
     let mut form = SetupWizardForm::defaults_for(SetupPreset::Local);
     for (key, maximum) in [

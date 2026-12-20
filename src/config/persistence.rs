@@ -69,7 +69,7 @@ impl Drop for SettingsLease {
         // Closing only this descriptor can leave a Unix lock held by a duplicate
         // inherited during concurrent process creation. Release it explicitly.
         if let Err(error) = self.0.unlock() {
-            tracing::error!(target: concat!(env!("CARGO_CRATE_NAME"), "::config::admin"), %error, "failed to release settings lease");
+            crate::logging::core_event!(error, "config::admin", %error, "failed to release settings lease");
         }
     }
 }

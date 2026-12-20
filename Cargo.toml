@@ -1,6 +1,6 @@
 [package]
 name = "rustchan"
-version = "1.8.1"
+version = "1.8.2"
 edition = "2024"
 # Rust 1.100.0 is the supported minimum for the package and build tooling.
 rust-version.workspace = true
@@ -31,14 +31,14 @@ panic          = "abort"
 [[bin]]
 name = "rustchan-cli"
 path = "src/main.rs"
-test = true
+test = false
 bench = false
 
 [lib]
 name  = "chan"
 path  = "src/lib.rs"
 doctest = false
-test = false
+test = true
 bench = false
 
 [[test]]
@@ -60,8 +60,8 @@ r2d2        = "0.8.10"
 r2d2_sqlite = "0.37.0"
 time        = "0.3.55"
 
-serde      = { version = "1.0.229", features = ["derive"] }
-serde_json = "1.0.154"
+serde      = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
 # toml 1.0: serde parsing is built-in, no feature flag needed.
 toml  = "1.2.3"
 
@@ -107,8 +107,11 @@ ipnet     = "2.12.2"
 # Backup preflight scans use `file_names()` without decompressing entries.
 zip = { version = "9.8.2", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
-# URL validation for admin-supplied external banner links.
+# URL validation for banner links and Markdown attachments.
 url = "2.5.9"
+
+# Attachment reader only. Post formatting keeps its existing sanitizer.
+pulldown-cmark = { version = "0.13.6", default-features = false, features = ["html"] }
 
 tracing            = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt", "json"] }

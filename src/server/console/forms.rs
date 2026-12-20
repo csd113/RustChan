@@ -8,7 +8,7 @@ const MAX_PASSWORD_CHARS: usize = 256;
 
 /// Administration form purpose.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormKind {
+pub(in crate::server) enum FormKind {
     /// Create a board and choose media policy defaults.
     CreateBoard,
     /// Create an administrator account.
@@ -20,7 +20,7 @@ pub enum FormKind {
 impl FormKind {
     /// Return the concise form title.
     #[must_use]
-    pub const fn title(self) -> &'static str {
+    pub(in crate::server) const fn title(self) -> &'static str {
         match self {
             Self::CreateBoard => "Create board",
             Self::CreateAdmin => "Create administrator",
@@ -30,7 +30,7 @@ impl FormKind {
 
     /// Return the form's operator-facing description.
     #[must_use]
-    pub const fn description(self) -> &'static str {
+    pub(in crate::server) const fn description(self) -> &'static str {
         match self {
             Self::CreateBoard => "Set the board identity and initial media policy.",
             Self::CreateAdmin => "Credentials are masked and never written to the console log.",
@@ -41,7 +41,7 @@ impl FormKind {
 
 /// Stable identifier for a form field.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum FormFieldId {
+pub(in crate::server) enum FormFieldId {
     /// Board URL segment.
     BoardShort,
     /// Board display name.
@@ -68,7 +68,7 @@ pub enum FormFieldId {
 
 /// Editable form value.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum FieldValue {
+pub(in crate::server) enum FieldValue {
     /// Single-line text.
     Text(String),
     /// Boolean toggle.
@@ -81,7 +81,7 @@ pub enum FieldValue {
     clippy::partial_pub_fields,
     reason = "preserve the existing editable field API while keeping the validated text limit private so callers cannot relax it"
 )]
-pub struct FormField {
+pub(in crate::server) struct FormField {
     /// Stable field identifier.
     pub id: FormFieldId,
     /// Visible label.
@@ -162,7 +162,7 @@ impl FormField {
 
     /// Return the text value when this is a text field.
     #[must_use]
-    pub fn text_value(&self) -> Option<&str> {
+    pub(in crate::server) fn text_value(&self) -> Option<&str> {
         match &self.value {
             FieldValue::Text(value) => Some(value),
             FieldValue::Toggle(_) => None,
@@ -180,7 +180,7 @@ impl FormField {
 
 /// Interactive modal form.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct FormState {
+pub(in crate::server) struct FormState {
     /// Administrative operation being collected.
     pub kind: FormKind,
     /// Ordered form fields.
@@ -196,7 +196,7 @@ pub struct FormState {
 impl FormState {
     /// Construct a form with safe operator defaults.
     #[must_use]
-    pub fn new(kind: FormKind) -> Self {
+    pub(in crate::server) fn new(kind: FormKind) -> Self {
         let fields = match kind {
             FormKind::CreateBoard => vec![
                 FormField::text(
@@ -278,7 +278,7 @@ impl FormState {
 
     /// Return the focused field.
     #[must_use]
-    pub fn focused_field(&self) -> Option<&FormField> {
+    pub(in crate::server) fn focused_field(&self) -> Option<&FormField> {
         self.fields.get(self.focused)
     }
 
@@ -507,7 +507,7 @@ impl FormState {
             FormKind::DeleteThread => {
                 let raw = self.text(FormFieldId::ThreadId)?.trim();
                 let thread_id = raw.parse::<i64>().map_err(|error| {
-                    tracing::debug!(%error, "Console thread ID was not a valid integer");
+                    tracing::debug!(target: "rustchan_cli::server::console::forms", %error, "Console thread ID was not a valid integer");
                     "Thread ID must be a positive whole number.".to_owned()
                 })?;
                 if thread_id <= 0 {

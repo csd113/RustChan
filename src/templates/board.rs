@@ -1303,7 +1303,7 @@ fn render_thread_summary(
     }
 
     for post in &summary.preview_posts {
-        html.push_str(&super::thread::render_post(
+        html.push_str(&super::thread::render_linked_post(
             post,
             board_short,
             csrf_token,
@@ -1321,7 +1321,6 @@ fn render_thread_summary(
                 thread_op_id: summary.thread.op_id,
                 video_audio_muted: user_preferences.video_audio_muted,
             },
-            0,
         ));
     }
 
@@ -1635,7 +1634,7 @@ pub fn search_page(
             ),
         );
         for post in posts {
-            body.push_str(&super::thread::render_search_post(
+            body.push_str(&super::thread::render_linked_post(
                 post,
                 &board.short_name,
                 csrf_token,

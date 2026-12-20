@@ -23,7 +23,9 @@ tokio::task_local! {
     reason = "the production module and its standalone regression include use crate-scoped access"
 )]
 pub(crate) struct DataAccess {
+    /// Shared by live work and held exclusively during maintenance.
     lock: Arc<RwLock<()>>,
+    /// Recovery failure can close admission even when no writer holds the lock.
     blocked: Arc<AtomicBool>,
 }
 

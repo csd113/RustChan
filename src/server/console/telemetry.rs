@@ -8,7 +8,7 @@ const JOBS_PER_STATE: u32 = 40;
 
 /// Common lifecycle terminology used by the suite's task views.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum TaskState {
+pub(in crate::server) enum TaskState {
     /// Waiting for a worker claim.
     Queued,
     /// Claimed or currently executing.
@@ -24,7 +24,7 @@ pub enum TaskState {
 impl TaskState {
     /// Translate the existing database vocabulary without changing it.
     #[must_use]
-    pub fn from_db(value: &str) -> Self {
+    pub(in crate::server) fn from_db(value: &str) -> Self {
         match value {
             "pending" => Self::Queued,
             "running" => Self::Running,
@@ -36,7 +36,7 @@ impl TaskState {
 
     /// Explicit status label that remains meaningful without color.
     #[must_use]
-    pub const fn label(self) -> &'static str {
+    pub(in crate::server) const fn label(self) -> &'static str {
         match self {
             Self::Queued => "QUEUED",
             Self::Running => "RUNNING",
@@ -49,7 +49,7 @@ impl TaskState {
 
 /// Safe, bounded presentation record; raw worker payloads are never retained.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct TaskRow {
+pub(in crate::server) struct TaskRow {
     /// Stable identity, including a namespace for runtime-only work.
     pub id: String,
     /// Human-readable operation type.
@@ -117,7 +117,7 @@ impl TaskRow {
 
 /// Nonsecret data sampled independently of the console interaction state.
 #[derive(Clone, Debug, Default)]
-pub struct OperatorSnapshot {
+pub(in crate::server) struct OperatorSnapshot {
     /// Time of the latest successful database-backed task sample.
     pub sampled_at: Option<std::time::Instant>,
     /// Read failure; unknown counts must never appear as healthy zeros.
@@ -163,7 +163,7 @@ impl OperatorSnapshot {
     ///
     /// # Errors
     /// Returns database acquisition, query or row-validation errors.
-    pub fn read(connection: &rusqlite::Connection) -> anyhow::Result<Self> {
+    pub(in crate::server) fn read(connection: &rusqlite::Connection) -> anyhow::Result<Self> {
         let transaction = connection.unchecked_transaction()?;
         let jobs = crate::db::background_job_summary(&transaction)?;
         let mut tasks = Vec::new();
@@ -262,7 +262,7 @@ impl OperatorSnapshot {
     }
 
     /// Attach existing runtime trackers without running diagnostics or mutating them.
-    pub fn attach_runtime(&mut self, app: &AppState) {
+    pub(in crate::server) fn attach_runtime(&mut self, app: &AppState) {
         self.reconcile = crate::media::reconcile::metrics_snapshot();
         self.dropped = app.job_queue.dropped_count();
         self.ffmpeg = Some((app.ffmpeg_available, app.ffmpeg_vp9_available));
@@ -363,7 +363,7 @@ fn maintenance_task(status: DbMaintenanceJobStatus) -> Option<TaskRow> {
 
 /// Remove terminal controls and cap untrusted identifiers at a useful length.
 #[must_use]
-pub fn display_text(value: &str) -> String {
+pub(in crate::server) fn display_text(value: &str) -> String {
     value
         .chars()
         .filter(|character| terminal_character(*character))
@@ -381,7 +381,7 @@ pub(super) const fn terminal_character(character: char) -> bool {
 
 /// Format a Unix timestamp as UTC without assuming a host timezone.
 #[must_use]
-pub fn timestamp(seconds: i64) -> String {
+pub(in crate::server) fn timestamp(seconds: i64) -> String {
     jiff::Timestamp::from_second(seconds).ok().map_or_else(
         || "Unknown time".to_owned(),
         |time| time.strftime("%m-%d %H:%M:%S UTC").to_string(),

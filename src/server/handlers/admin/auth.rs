@@ -248,7 +248,7 @@ pub(in crate::server) async fn admin_login(
 ) -> Result<Response> {
     let ip_key = login_ip_key(&client_ip);
     if is_login_locked(&ip_key) {
-        warn!(
+        warn!(target: "rustchan_cli::server::handlers::admin::auth",
             ip_prefix = %ip_key.get(..8).unwrap_or(&ip_key),
             "Admin login blocked by brute-force lockout"
         );
@@ -313,7 +313,7 @@ pub(in crate::server) async fn admin_login(
         None => {
             let fails = attempts;
             let locked_out = fails >= admin_login_fail_limit();
-            warn!(
+            warn!(target: "rustchan_cli::server::handlers::admin::auth",
                 username = %username_log,
                 ip_prefix = %ip_key.get(..8).unwrap_or(&ip_key),
                 attempts = fails,

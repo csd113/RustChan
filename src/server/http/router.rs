@@ -20,7 +20,7 @@ use super::{
 use routes::{admin_routes, public_routes};
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::server::server::router");
+const LOG_TARGET: &str = "rustchan_cli::server::server::router";
 
 /// Record generic server failures without exposing request query strings.
 fn log_http_failure(
@@ -32,12 +32,16 @@ fn log_http_failure(
 }
 
 /// Build the complete application router around shared state and transport mode.
-pub(super) fn build_router(state: AppState, direct_https: bool) -> Router {
+pub(in crate::server) fn build_router(state: AppState, direct_https: bool) -> Router {
     let behind_proxy = crate::config::CONFIG.behind_proxy;
 
     Router::new()
         .fallback(|| async { crate::error::AppError::NotFound("Page not found.".into()) })
         .route("/static/style.css", get(serve_css))
+        .route(
+            "/static/markdown.css",
+            get(super::assets::serve_markdown_css),
+        )
         .route("/static/main.js", get(serve_main_js))
         .route("/static/admin.css", get(serve_admin_css))
         .route("/static/admin.js", get(serve_admin_js))

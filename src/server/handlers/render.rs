@@ -245,27 +245,7 @@ pub(super) fn load_thread_page_data(
     client_ip: &str,
     cookie_secret: &str,
     is_admin: bool,
-) -> Result<ThreadPageData> {
-    load_thread_page_data_window(
-        conn,
-        board,
-        thread_id,
-        client_ip,
-        cookie_secret,
-        is_admin,
-        None,
-    )
-}
-
-/// Load a bounded historical or current thread window.
-pub(super) fn load_thread_page_data_window(
-    conn: &rusqlite::Connection,
-    board: Board,
-    thread_id: i64,
-    client_ip: &str,
-    cookie_secret: &str,
-    is_admin: bool,
-    cursor: Option<db::ReplyWindowCursor>,
+    query: &super::thread::ThreadPageQuery,
 ) -> Result<ThreadPageData> {
     let tx = conn.unchecked_transaction()?;
     let board_id = board.id;
@@ -274,6 +254,12 @@ pub(super) fn load_thread_page_data_window(
     if thread.board_id != board_id {
         return Err(AppError::NotFound("Thread not found in this board.".into()));
     }
+    let cursor = match (query.post, query.before, query.after) {
+        (Some(post_id), _, _) => db::ReplyWindowCursor::for_post(&tx, &thread, post_id)?,
+        (_, Some(id), _) => Some(db::ReplyWindowCursor::Before(id)),
+        (_, _, Some(id)) => Some(db::ReplyWindowCursor::After(id)),
+        _ => None,
+    };
     let posts = db::get_thread_post_window_with_cursor(&tx, thread_id, cursor)?;
     let historical = cursor.is_some();
     let mut window = templates::thread::ThreadWindow {

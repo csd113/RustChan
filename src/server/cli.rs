@@ -25,7 +25,7 @@ pub struct Cli {
 
     /// Operational console: auto, tui, plain or off. Unsupported terminals use plain logs.
     #[arg(long, global = true, value_enum, default_value = "auto")]
-    pub console: super::console::capabilities::Mode,
+    pub console: super::ConsoleMode,
 
     /// Replace non-ASCII display glyphs in the full-screen console.
     #[arg(long, global = true)]

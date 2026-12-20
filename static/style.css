@@ -1824,6 +1824,13 @@ html:not([data-theme]) .poster-id-btn {
 }
 
 .file-info a { color: var(--green-pale); }
+.file-info .markdown-read {
+  display: inline-block;
+  padding: .2em .65em;
+  border: 1px solid currentColor;
+  border-radius: .25em;
+  font-weight: bold;
+}
 
 .thumb {
   display: block;

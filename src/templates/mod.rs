@@ -16,6 +16,8 @@ pub mod admin;
 pub mod board;
 /// New-thread and reply form fragments.
 pub mod forms;
+/// Script-free, bounded Markdown attachment reader.
+pub(crate) mod markdown;
 /// Thread, post, poll, and self-service action templates.
 pub mod thread;
 
@@ -37,7 +39,7 @@ pub mod tests;
 /// discarding the result, while preserving the already rendered page fragment.
 pub(crate) fn append_html(html: &mut String, arguments: std::fmt::Arguments<'_>) {
     if let Err(error) = html.write_fmt(arguments) {
-        tracing::error!(%error, "HTML formatting failed");
+        crate::logging::core_event!(error, "templates", %error, "HTML formatting failed");
     }
 }
 

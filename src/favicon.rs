@@ -280,7 +280,7 @@ impl Drop for DirectoryCleanupGuard {
             && self.path.exists()
             && let Err(error) = std::fs::remove_dir_all(&self.path)
         {
-            tracing::warn!(
+            crate::logging::core_event!(warn, "favicon",
                 path = %self.path.display(),
                 error = %error,
                 "failed to remove favicon staging directory after error"

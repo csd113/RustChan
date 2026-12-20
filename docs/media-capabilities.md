@@ -23,6 +23,23 @@ If a valid file has no supported preview path, RustChan can keep the original
 and show a placeholder. Missing FFmpeg or codecs does not make every upload
 fail. Check startup capability warnings and the board's upload settings first.
 
+## Reading Markdown attachments
+
+Choose **Read** on a post with a `.md` attachment to open its headings, lists,
+tables, quotes and code blocks in a separate reader. **Download original** uses
+the same file and download URL as before. Both actions require access to the
+board, even when someone shares a direct link.
+
+Uploading Markdown uses the existing file policy. The site must enable
+`enable_any_file_uploads_feature` and the board must have **Allow any file
+uploads** enabled. Strict metadata-safe uploads still reject generic files. Enabling
+these settings also allows other file types. Existing attachments remain
+readable if the board later disables new uploads.
+
+The reader accepts UTF-8 text up to 128 KiB. It displays HTML as text, allows
+only HTTP and HTTPS links, and omits images and embedded resources. If a file
+is too large, invalid or too complex to render, use **Download original**.
+
 ## Strict metadata-safe uploads (optional)
 
 In **Admin → Boards → uploads & post features**, enable **Strict metadata-safe

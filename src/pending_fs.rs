@@ -1,7 +1,6 @@
 use anyhow::{Context as _, Result};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
-use tracing::warn;
 
 /// Journal operation kind for publishing staged uploads.
 pub const UPLOAD_FINALIZE_KIND: &str = "upload_finalize";
@@ -949,7 +948,7 @@ pub fn finalize_delete_files_and_dirs_payload(
         if let Some(op_id) = pending_op_id
             && let Err(error) = crate::db::delete_pending_fs_op(conn, op_id)
         {
-            warn!(
+            crate::logging::core_event!(warn, "pending_fs",
                 op_id = %op_id,
                 error = %error,
                 "deleted files but could not clear pending delete op"
@@ -1013,7 +1012,7 @@ pub fn finalize_delete_banner_assets_payload(
         if let Some(op_id) = pending_op_id
             && let Err(error) = crate::db::delete_pending_fs_op(conn, op_id)
         {
-            warn!(
+            crate::logging::core_event!(warn, "pending_fs",
                 op_id = %op_id,
                 error = %error,
                 "deleted banner assets but could not clear pending delete op"
@@ -1087,7 +1086,7 @@ fn finalize_swap(staged: &Path, live: &Path, previous: &Path) -> Result<()> {
     if previous.exists()
         && let Err(error) = cleanup_path_if_exists(previous)
     {
-        warn!(
+        crate::logging::core_event!(warn, "pending_fs",
             live = %live.display(),
             previous = %previous.display(),
             error = %error,
@@ -1453,7 +1452,7 @@ fn referenced_banner_paths(
         let Ok(webp) =
             crate::banner::banner_storage_path(scope, board_short.as_deref(), &storage_key)
         else {
-            warn!(
+            crate::logging::core_event!(warn, "pending_fs",
                 scope = %scope_raw,
                 storage_key = %storage_key,
                 "Skipping invalid banner asset row during startup cleanup"

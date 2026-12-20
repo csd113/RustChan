@@ -144,7 +144,12 @@ pub(super) fn generate_thumbnail_with_budget(
                 match ffmpeg::ffmpeg_thumbnail(input_path, output_path, max_dim) {
                     Ok(()) => Ok(output_path.to_path_buf()),
                     Err(e) => {
-                        tracing::warn!("ffmpeg video thumbnail failed ({}); using placeholder", e);
+                        crate::logging::core_event!(
+                            warn,
+                            "media::thumbnail",
+                            "ffmpeg video thumbnail failed ({}); using placeholder",
+                            e
+                        );
                         drop(std::fs::remove_file(output_path));
                         // Write the SVG placeholder with a .svg extension so its
                         // content and file extension agree.  Browsers that receive
@@ -265,7 +270,7 @@ fn image_crate_thumbnail_or_placeholder(
     match image_crate_thumbnail_with_budget(input_path, output_path, max_dim, budget) {
         Ok(()) => Ok(output_path.to_path_buf()),
         Err(error) => {
-            tracing::warn!(
+            crate::logging::core_event!(warn, "media::thumbnail",
                 mime,
                 input = %input_path.display(),
                 error = %error,
@@ -290,7 +295,7 @@ fn pdf_first_page_thumbnail(
             renderer: PdfRenderer::Hayro,
         }),
         Err(error) => {
-            tracing::warn!(%error, "PDF preview unavailable; using built-in generic thumbnail");
+            crate::logging::core_event!(warn, "media::thumbnail", %error, "PDF preview unavailable; using built-in generic thumbnail");
             drop(std::fs::remove_file(output_path));
             write_placeholder(
                 &pdf_placeholder_output_path(output_path),

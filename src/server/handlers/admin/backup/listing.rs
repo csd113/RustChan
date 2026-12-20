@@ -325,7 +325,7 @@ pub(super) fn prune_full_backup_dir_to_limit(dir: &Path, keep_limit: usize) -> R
                 safety::verify_full_backup_zip(path).map(|_manifest| ())
             };
             if let Err(error) = &result {
-                tracing::warn!(backup = %backup.backup_ref, %error, "Excluding unusable backup from retention");
+                tracing::warn!(target: "rustchan_cli::server::handlers::admin::backup::listing", backup = %backup.backup_ref, %error, "Excluding unusable backup from retention");
             }
             result.is_ok()
         },

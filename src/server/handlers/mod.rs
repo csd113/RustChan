@@ -1,21 +1,21 @@
 // Request handlers.
 
 /// Original tracing target, retained for existing `RUST_LOG` filters.
-const LOG_TARGET: &str = concat!(env!("CARGO_CRATE_NAME"), "::handlers");
+const LOG_TARGET: &str = "rustchan_cli::handlers";
 
-pub(crate) mod admin;
-pub(crate) mod banner;
-pub(crate) mod board;
-pub(crate) mod captcha;
-pub(crate) mod favicon;
-pub(crate) mod posting;
-pub(crate) mod render;
-pub(crate) mod setup;
-pub(crate) mod thread;
+pub(in crate::server) mod admin;
+pub(in crate::server) mod banner;
+pub(in crate::server) mod board;
+pub(in crate::server) mod captcha;
+pub(in crate::server) mod favicon;
+pub(in crate::server) mod posting;
+pub(in crate::server) mod render;
+pub(in crate::server) mod setup;
+pub(in crate::server) mod thread;
 
 mod multipart;
 
-pub(crate) use multipart::{
+pub(in crate::server) use multipart::{
     PUBLIC_MULTIPART_REQUEST_MAX_BYTES, PUBLIC_UPLOAD_TIMEOUT, PostFormData, PostMultipartContext,
     TempUpload, discard_unknown_multipart_field, enforce_public_multipart_envelope,
     parse_post_multipart,
@@ -29,7 +29,7 @@ use axum::{
 
 /// Classify enhanced requests; authentication and CSRF checks remain independent.
 #[must_use]
-pub(crate) fn is_xml_http_request(headers: &axum::http::HeaderMap) -> bool {
+pub(in crate::server) fn is_xml_http_request(headers: &axum::http::HeaderMap) -> bool {
     headers
         .get("x-requested-with")
         .and_then(|value| value.to_str().ok())
@@ -37,7 +37,7 @@ pub(crate) fn is_xml_http_request(headers: &axum::http::HeaderMap) -> bool {
 }
 
 /// Keeps native posting failures actionable without changing their status or security checks.
-pub(crate) fn native_post_error_response(
+pub(in crate::server) fn native_post_error_response(
     error: AppError,
     prefill: Option<&crate::templates::forms::PostFormState>,
 ) -> Response {
@@ -72,4 +72,4 @@ pub(crate) fn native_post_error_response(
 
 #[cfg(test)]
 #[path = "tests/page_csrf.rs"]
-pub(crate) mod csrf_test_support;
+pub(in crate::server) mod csrf_test_support;

@@ -1,19 +1,14 @@
 //! Full-screen, responsive terminal administration console.
 
 /// Terminal presentation and capability policy.
-pub mod capabilities;
+pub(super) mod capabilities;
 /// Background sampling and operational values.
-pub mod stats;
-pub use stats::ChanStats;
+pub(in crate::server) mod stats;
+pub(in crate::server) use stats::ChanStats;
 /// Shared search and list projections.
-pub mod browse;
+pub(in crate::server) mod browse;
 /// Content list presentation.
 mod content;
-/// Compatibility paths for console rendering and log snapshots.
-pub mod dashboard {
-    pub use super::logs::{LogSnapshot, load_log_snapshot};
-    pub use super::render::render;
-}
 /// Modal dialog presentation.
 mod dialogs;
 /// Validated forms and text editing.
@@ -21,23 +16,23 @@ mod forms;
 /// Keyboard reference presentation.
 mod help;
 /// Bounded measured traffic history.
-pub mod history;
+pub(in crate::server) mod history;
 /// Blocking terminal-input adapter.
-pub mod input;
+pub(in crate::server) mod input;
 /// Log loading and viewing.
 mod logs;
 /// Task, diagnostic and configuration presentation.
 mod operator_views;
 /// Ratatui rendering for console screens.
-pub mod render;
+pub(in crate::server) mod render;
 /// Typed navigation, form, dialog, and feedback state.
-pub mod state;
+pub(in crate::server) mod state;
 /// Read-only task and runtime snapshots.
-pub mod telemetry;
+pub(in crate::server) mod telemetry;
 /// Shared rendering primitives and theme.
 mod widgets;
 /// Administrative operation execution and first-run setup.
-pub mod wizard;
+pub(in crate::server) mod wizard;
 
 use crossterm::{cursor, event, execute, terminal};
 use ratatui::Terminal;
@@ -48,8 +43,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::{Notify, RwLock, mpsc};
 
-pub use state::{ConsoleAction, ConsoleState, OperationRequest};
-pub use wizard::prompt_create_first_admin;
+pub(in crate::server) use state::{ConsoleAction, ConsoleState, OperationRequest};
+pub(in crate::server) use wizard::prompt_create_first_admin;
 
 /// True while raw mode and the alternate screen are active.
 static RAW_MODE_ACTIVE: AtomicBool = AtomicBool::new(false);
@@ -114,11 +109,11 @@ pub(super) fn line_input_active() -> bool {
 }
 
 /// Concurrently shared console interaction state.
-pub type SharedConsoleState = Arc<RwLock<ConsoleState>>;
+pub(in crate::server) type SharedConsoleState = Arc<RwLock<ConsoleState>>;
 /// Concurrently shared statistics snapshot.
-pub type SharedStats = Arc<RwLock<ChanStats>>;
+pub(in crate::server) type SharedStats = Arc<RwLock<ChanStats>>;
 /// Render-task wakeup used for immediate input and state feedback.
-pub type RedrawSignal = Arc<Notify>;
+pub(in crate::server) type RedrawSignal = Arc<Notify>;
 
 /// Restore the terminal after normal shutdown, Ctrl-C, or a panic.
 ///
@@ -154,7 +149,7 @@ pub fn cleanup() {
 ///
 /// Returns an error when raw mode, alternate-screen setup, or the Ratatui
 /// backend cannot be initialized.
-pub fn start(
+pub(in crate::server) fn start(
     shared_metrics: &SharedStats,
     shared_app: &SharedConsoleState,
 ) -> anyhow::Result<(mpsc::Receiver<input::KeyEvent>, RedrawSignal)> {

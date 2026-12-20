@@ -7,14 +7,14 @@ mod recovery;
 mod thread_prune;
 mod thumb_cache;
 
-pub use media_jobs::cleanup_recovered_waveform_placeholders;
+pub(crate) use media_jobs::cleanup_recovered_waveform_placeholders;
 pub(crate) use recovery::MEDIA_RECONCILE_BATCH;
-pub use recovery::{MediaReconciliation, reconcile_media_job_states};
+pub(crate) use recovery::{MediaReconciliation, reconcile_media_job_states};
 pub(crate) use thread_prune::{
     THREAD_PRUNE_RECONCILE_BATCH, ThreadPruneReconciliation, normalize_legacy_thread_prune_jobs,
     reconcile_thread_prune_intents,
 };
-pub use thumb_cache::{ThumbCacheEvictionReport, evict_thumb_cache};
+pub(crate) use thumb_cache::evict_thumb_cache;
 
 use media_jobs::{generate_waveform, transcode_video};
 use thread_prune::prune_threads;
@@ -172,7 +172,7 @@ async fn join_async_pipe_reader(
 }
 
 /// Original module target retained by relocated media-execution log events.
-const WORKER_LOG_TARGET: &str = module_path!();
+const WORKER_LOG_TARGET: &str = "rustchan_cli::workers";
 
 /// How long a worker sleeps when the queue is empty.
 const POLL_INTERVAL: Duration = Duration::from_secs(5);
@@ -182,7 +182,7 @@ const POLL_INTERVAL: Duration = Duration::from_secs(5);
 /// Serialised to JSON and stored in `background_jobs.payload`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "t", content = "d")]
-pub enum Job {
+pub(crate) enum Job {
     /// Transcode an uploaded MP4/MKV to `WebM` (VP9 + Opus) via ffmpeg.
     VideoTranscode {
         /// Database identifier of the post owning the upload.
@@ -220,7 +220,7 @@ pub enum Job {
 impl Job {
     /// Short identifier stored in `background_jobs.job_type` for diagnostics.
     #[must_use]
-    pub const fn type_str(&self) -> &'static str {
+    pub(crate) const fn type_str(&self) -> &'static str {
         match self {
             Self::VideoTranscode {
                 post_id: _,
@@ -271,7 +271,7 @@ fn serialize_job_payload<T: Serialize + ?Sized>(value: &T) -> Result<String> {
 
 /// Result of attempting to add a background job to the bounded queue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum EnqueueOutcome {
+pub(crate) enum EnqueueOutcome {
     /// The job was persisted with the contained database identifier.
     Enqueued(i64),
     /// Capacity back-pressure rejected the job before persistence.
@@ -301,7 +301,7 @@ fn log_thread_prune_schedule(board_id: i64, schedule: crate::db::ThreadPruneSche
     clippy::partial_pub_fields,
     reason = "public operational handles preserve the queue API; accounting counters stay private to preserve invariants"
 )]
-pub struct JobQueue {
+pub(crate) struct JobQueue {
     /// Database pool used to persist and claim background jobs.
     pub pool: DbPool,
     /// Coordinate complete jobs with backup and restore.
@@ -336,7 +336,7 @@ impl JobQueue {
             .and_then(|conn| crate::db::pending_job_count(&conn).ok())
             .and_then(|count| u64::try_from(count).ok())
             .unwrap_or_else(|| {
-                warn!(
+                warn!(target: WORKER_LOG_TARGET,
                     "JobQueue: pending-job count unavailable at startup; capacity back-pressure may under-count until the first poll"
                 );
                 0
@@ -366,7 +366,7 @@ impl JobQueue {
     ///
     /// Returns an error when serializing the job, acquiring a database
     /// connection, or persisting the job fails.
-    pub fn enqueue(&self, job: &Job) -> Result<EnqueueOutcome> {
+    pub(crate) fn enqueue(&self, job: &Job) -> Result<EnqueueOutcome> {
         if job.media_target().is_some() {
             let conn = self
                 .pool
@@ -481,19 +481,19 @@ impl JobQueue {
     /// Number of jobs currently in "pending" state (not yet started).
     /// Used by the terminal stats display.
     #[must_use]
-    pub fn pending_count(&self) -> i64 {
+    pub(crate) fn pending_count(&self) -> i64 {
         i64::try_from(self.pending_jobs.load(Ordering::Relaxed)).unwrap_or(i64::MAX)
     }
 
     /// Returns the number of jobs rejected since this queue was created.
     #[must_use]
-    pub fn dropped_count(&self) -> u64 {
+    pub(crate) fn dropped_count(&self) -> u64 {
         self.dropped_jobs.load(Ordering::Relaxed)
     }
 
     /// Returns the number of video transcodes currently executing.
     #[must_use]
-    pub fn active_video_count(&self) -> u64 {
+    pub(crate) fn active_video_count(&self) -> u64 {
         self.active_video_jobs.load(Ordering::Relaxed)
     }
 
@@ -505,7 +505,7 @@ impl JobQueue {
     ///
     /// # Errors
     /// Returns an error if the persisted pending-job count cannot be read.
-    pub fn notify_persisted_thread_prune(&self, conn: &rusqlite::Connection) -> Result<()> {
+    pub(crate) fn notify_persisted_thread_prune(&self, conn: &rusqlite::Connection) -> Result<()> {
         let pending = crate::db::pending_job_count(conn)?;
         self.pending_jobs.store(
             u64::try_from(pending).unwrap_or(u64::MAX),
@@ -525,7 +525,7 @@ impl JobQueue {
         loop {
             let pending = self.pending_jobs.load(Ordering::Relaxed);
             if pending >= CONFIG.job_queue_capacity {
-                warn!(
+                warn!(target: WORKER_LOG_TARGET,
                     "Job queue at capacity ({}/{}) — dropping {} job",
                     pending, CONFIG.job_queue_capacity, job_type,
                 );
@@ -584,7 +584,7 @@ impl JobQueue {
 ///   `for h in handles { h.await.ok(); }`.
 ///
 /// Workers are pure async Tokio tasks — they do not consume OS threads at rest.
-pub fn start_worker_pool(
+pub(crate) fn start_worker_pool(
     queue: &Arc<JobQueue>,
     ffmpeg_available: bool,
     ffmpeg_vp9_available: bool,
@@ -858,19 +858,19 @@ fn resolved_completion_recovery(
 ) -> CompletionRecovery {
     match failure_state {
         Some(crate::db::JobFailureState::Retrying) => {
-            warn!(
+            warn!(target: WORKER_LOG_TARGET,
                 "Worker {worker_id}: retained job #{job_id} for a bounded retry after its work failed"
             );
             CompletionRecovery::Resolved(Some(crate::db::JobFailureState::Retrying))
         }
         Some(crate::db::JobFailureState::PermanentlyFailed) => {
-            warn!(
+            warn!(target: WORKER_LOG_TARGET,
                 "Worker {worker_id}: moved job #{job_id} to a safe terminal state after a non-transient completion error"
             );
             CompletionRecovery::Resolved(Some(crate::db::JobFailureState::PermanentlyFailed))
         }
         None => {
-            warn!(
+            warn!(target: WORKER_LOG_TARGET,
                 "Worker {worker_id}: job #{job_id} was already resolved while persisting completion"
             );
             CompletionRecovery::Resolved(None)
@@ -886,7 +886,7 @@ fn failed_completion_recovery(
     error: anyhow::Error,
 ) -> Result<CompletionRecovery> {
     if completion_error_is_transient(&error) {
-        error!("Worker {worker_id}: temporary error recovering job #{job_id}: {error}");
+        error!(target: WORKER_LOG_TARGET, "Worker {worker_id}: temporary error recovering job #{job_id}: {error}");
         return Ok(CompletionRecovery::Retry);
     }
     Err(error).with_context(|| {
@@ -972,7 +972,7 @@ async fn persist_job_completion(
                 "Worker {worker_id}: completion task for job #{job_id} failed: {join_error}"
             ),
         };
-        error!("Worker {worker_id}: failed to persist completion for job #{job_id}: {error}");
+        error!(target: WORKER_LOG_TARGET, "Worker {worker_id}: failed to persist completion for job #{job_id}: {error}");
 
         if !completion_error_is_transient(&error) {
             match recover_non_transient_completion_error(
@@ -1023,14 +1023,14 @@ async fn worker_loop(
     ffmpeg_available: bool,
     ffmpeg_vp9_available: bool,
 ) {
-    debug!("Worker {id} started");
+    debug!(target: WORKER_LOG_TARGET, "Worker {id} started");
     // Track consecutive errors for exponential back-off.
     // Reset to 0 whenever a job is successfully claimed or the queue is empty.
     let mut consecutive_errors: u32 = 0;
     loop {
         // Check for shutdown before trying to claim a job.
         if queue.cancel.is_cancelled() {
-            debug!("Worker {id} exiting: shutdown requested");
+            debug!(target: WORKER_LOG_TARGET, "Worker {id} exiting: shutdown requested");
             return;
         }
 
@@ -1054,11 +1054,11 @@ async fn worker_loop(
                 Ok(Ok(Some((job_id, payload)))) => {
                     queue.mark_job_claimed();
                     consecutive_errors = 0; // reset back-off on any successful claim
-                    debug!("Worker {id}: picked up job #{job_id}");
+                    debug!(target: WORKER_LOG_TARGET, "Worker {id}: picked up job #{job_id}");
                     let job: Job = match serde_json::from_str(&payload) {
                         Ok(job) => job,
                         Err(error) => {
-                            error!("Worker {id}: cannot deserialize job #{job_id}: {error}");
+                            error!(target: WORKER_LOG_TARGET, "Worker {id}: cannot deserialize job #{job_id}: {error}");
                             let err_msg = format!("Cannot deserialize job payload: {error}");
                             match persist_job_completion(
                                 id,
@@ -1075,7 +1075,7 @@ async fn worker_loop(
                                 }
                                 Ok(None) => {}
                                 Err(completion_error) => {
-                                    error!(
+                                    error!(target: WORKER_LOG_TARGET,
                                         "Worker {id}: could not resolve broken job #{job_id}: {completion_error}"
                                     );
                                     return std::ops::ControlFlow::Break(());
@@ -1103,11 +1103,11 @@ async fn worker_loop(
                         Ok(JobExecution::NeedsCompletion) => JobCompletion::Done,
                         Ok(JobExecution::Stale) => JobCompletion::Stale,
                         Err(error) if crate::db::is_stale_media_target_error(&error) => {
-                            warn!("Worker {id}: job #{job_id} target is stale — {error}");
+                            warn!(target: WORKER_LOG_TARGET, "Worker {id}: job #{job_id} target is stale — {error}");
                             JobCompletion::Stale
                         }
                         Err(error) => {
-                            warn!("Worker {id}: job #{job_id} failed — {error}");
+                            warn!(target: WORKER_LOG_TARGET, "Worker {id}: job #{job_id} failed — {error}");
                             JobCompletion::Failed(error.to_string())
                         }
                     };
@@ -1126,7 +1126,7 @@ async fn worker_loop(
                         }
                         Ok(None) => {}
                         Err(error) => {
-                            error!(
+                            error!(target: WORKER_LOG_TARGET,
                                 "Worker {id}: could not resolve completion for job #{job_id}: {error}"
                             );
                             return std::ops::ControlFlow::Break(());
@@ -1141,13 +1141,13 @@ async fn worker_loop(
                         () = queue.notify.notified() => {}
                         () = sleep(POLL_INTERVAL) => {}
                         () = queue.cancel.cancelled() => {
-                            debug!("Worker {id} exiting: shutdown requested while idle");
+                            debug!(target: WORKER_LOG_TARGET, "Worker {id} exiting: shutdown requested while idle");
                             return std::ops::ControlFlow::Break(());
                         }
                     }
                 }
                 Ok(Err(e)) => {
-                    error!("Worker {id}: DB error while claiming job: {e}");
+                    error!(target: WORKER_LOG_TARGET, "Worker {id}: DB error while claiming job: {e}");
                     let delay = backoff_duration(consecutive_errors);
                     consecutive_errors = consecutive_errors.saturating_add(1);
                     tokio::select! {
@@ -1156,7 +1156,7 @@ async fn worker_loop(
                     }
                 }
                 Err(e) => {
-                    error!("Worker {id}: panic in spawn_blocking: {e}");
+                    error!(target: WORKER_LOG_TARGET, "Worker {id}: panic in spawn_blocking: {e}");
                     let delay = backoff_duration(consecutive_errors);
                     consecutive_errors = consecutive_errors.saturating_add(1);
                     tokio::select! {
@@ -1194,11 +1194,17 @@ fn backoff_duration(consecutive_errors: u32) -> Duration {
 
 /// Owned per-job resources, matching the queue clones dispatched by the worker.
 struct JobDispatch {
+    /// Startup probe for the configured executable.
     ffmpeg_available: bool,
+    /// Whether video conversion has the required encoders and muxer.
     ffmpeg_vp9_available: bool,
+    /// Durable job and post state.
     pool: DbPool,
+    /// Prevent duplicate processing of an active source.
     in_progress: Arc<DashMap<String, bool>>,
+    /// Shared concurrency accounting for video jobs.
     active_video_jobs: Arc<AtomicU64>,
+    /// Supervisor cancellation token.
     cancel: CancellationToken,
 }
 
@@ -1216,7 +1222,7 @@ async fn handle_job(job_id: i64, job: Job, dispatch: JobDispatch) -> Result<JobE
         active_video_jobs,
         cancel,
     } = dispatch;
-    debug!("Dispatching {} job", job.type_str());
+    debug!(target: WORKER_LOG_TARGET, "Dispatching {} job", job.type_str());
 
     match job {
         Job::VideoTranscode {
@@ -1227,7 +1233,7 @@ async fn handle_job(job_id: i64, job: Job, dispatch: JobDispatch) -> Result<JobE
             // Avoid scheduling the same source path twice. The insert result
             // makes the claim atomic against a concurrently dispatched job.
             if in_progress.insert(file_path.clone(), true).is_some() {
-                warn!(
+                warn!(target: WORKER_LOG_TARGET,
                     "VideoTranscode: skipping duplicate job for post {} ({}): already in flight",
                     post_id, file_path
                 );
@@ -1258,7 +1264,7 @@ async fn handle_job(job_id: i64, job: Job, dispatch: JobDispatch) -> Result<JobE
             // Avoid scheduling the same source path twice. The insert result
             // makes the claim atomic against a concurrently dispatched job.
             if in_progress.insert(file_path.clone(), true).is_some() {
-                warn!(
+                warn!(target: WORKER_LOG_TARGET,
                     "AudioWaveform: skipping duplicate job for post {} ({}): already in flight",
                     post_id, file_path
                 );
@@ -1345,7 +1351,7 @@ fn transcoded_webm_name(stem: &str, source_ext: &str) -> String {
 /// Records lightweight abuse signals for later operational review.
 fn run_spam_check(post_id: i64, _ip_hash: &str, body_len: usize) {
     if body_len > 3500 {
-        debug!(
+        debug!(target: WORKER_LOG_TARGET,
             "SpamCheck: post {} body_len={} exceeds 3500 chars (flagged for review)",
             post_id, body_len
         );

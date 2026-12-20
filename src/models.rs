@@ -554,6 +554,22 @@ pub struct Post {
     pub media_processing_error: Option<String>,
 }
 
+impl Post {
+    /// Resolves media type from the normalized MIME type before stored metadata.
+    pub(crate) fn effective_media_type(&self) -> MediaType {
+        if let Some(mime_media) = self
+            .mime_type
+            .as_deref()
+            .map(MediaType::from_mime)
+            .filter(|media| *media != MediaType::Other)
+        {
+            return mime_media;
+        }
+
+        self.media_type.unwrap_or(MediaType::Other)
+    }
+}
+
 /// Admin user record.
 #[derive(Debug, Clone, Serialize)]
 pub struct AdminUser {

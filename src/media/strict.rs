@@ -70,7 +70,7 @@ pub(super) fn sanitize(
     // Close the staging handle before atomic replacement on Windows.
     let temporary = tempfile::NamedTempFile::new_in(output_dir)?.into_temp_path();
     images::image_to_webp_with_budget(input, &temporary, None, budget).map_err(|error| {
-        tracing::warn!(failure = images::failure_kind(&error), error = %error, "strict metadata sanitization rejected upload");
+        crate::logging::core_event!(warn, "media::strict", failure = images::failure_kind(&error), error = %error, "strict metadata sanitization rejected upload");
         if images::failure_kind(&error) == "io" {
             return error.context("strict metadata sanitizer filesystem operation failed");
         }
