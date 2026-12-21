@@ -2,7 +2,7 @@ use super::{
     ADMIN_SESSION_COOKIE, AppError, AppState, BoardAccessDecision, BoardAccessRequirement, CONFIG,
     CookieJar, HashMap, HeaderMap, Html, Multipart, Path, PostFormData, Redirect, Response, Result,
     SecureCookieContext, State, board_access_cookie_from_jar, board_access_preflight,
-    current_theme_from_jar, db, handled_post_error_status, identity_key, index_reply_previews,
+    current_theme_from_jar, handled_post_error_status, identity_key, index_reply_previews,
     index_threads_per_page, is_xml_http_request, make_scoped_csrf_form_token, parse_post_multipart,
     posting, remember_owned_post_until_with_secure, render, should_set_public_secure_cookie,
     unlock_redirect_url, user_preferences_from_jar, xhr_error_response, xhr_post_error_response,
@@ -14,10 +14,6 @@ use axum::response::IntoResponse as _;
 #[expect(
     clippy::too_many_lines,
     reason = "access checks, multipart validation, thread creation, and response cookies form one request"
-)]
-#[expect(
-    clippy::significant_drop_tightening,
-    reason = "the media permit intentionally moves from the parsed form into non-cancellable blocking submission work"
 )]
 pub(in crate::server) async fn create_thread(
     State(state): State<AppState>,
@@ -54,7 +50,24 @@ pub(in crate::server) async fn create_thread(
 
     let csrf_cookie = jar.get("csrf_token").map(|c| c.value().to_owned());
     let mut parse_draft = crate::templates::forms::PostFormState::default();
-    let parsed_form = tokio::time::timeout(
+    let PostFormData {
+        media_upload_guard,
+        csrf_verified,
+        submission_token,
+        name,
+        subject,
+        body,
+        deletion_token,
+        file,
+        audio_file,
+        image_file,
+        poll_question,
+        poll_options,
+        poll_duration_secs,
+        sage: _,
+        captcha_id,
+        captcha_answer,
+    } = match tokio::time::timeout(
         crate::handlers::PUBLIC_UPLOAD_TIMEOUT,
         parse_post_multipart(
             multipart,
@@ -71,8 +84,8 @@ pub(in crate::server) async fn create_thread(
     )
     .await
     .map_err(|_error| AppError::BadRequest("Upload timed out. Please try again.".into()))
-    .and_then(std::convert::identity);
-    let form = match parsed_form {
+    .and_then(std::convert::identity)
+    {
         Ok(form) => form,
         Err(error) => {
             if xhr_request {
@@ -87,7 +100,7 @@ pub(in crate::server) async fn create_thread(
 
     let post_form_state = parse_draft;
 
-    if !form.csrf_verified {
+    if !csrf_verified {
         let error = AppError::Forbidden("CSRF token mismatch. Reload the posting page for a fresh form after copying your draft.".into());
         if xhr_request {
             return xhr_post_error_response(error);
@@ -109,24 +122,6 @@ pub(in crate::server) async fn create_thread(
 
     let board_short_err = board_short.clone();
     let identity_key = identity_key(&client_ip, &jar);
-    let PostFormData {
-        media_upload_guard,
-        csrf_verified: _,
-        submission_token,
-        name,
-        subject,
-        body,
-        deletion_token,
-        file,
-        audio_file,
-        image_file,
-        poll_question,
-        poll_options,
-        poll_duration_secs,
-        sage: _,
-        captcha_id,
-        captcha_answer,
-    } = form;
     let result = crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
         let job_queue = std::sync::Arc::clone(&state.job_queue);
@@ -192,33 +187,33 @@ pub(in crate::server) async fn create_thread(
             if xhr_request {
                 return xhr_error_response(status, &msg);
             }
-            let board_short_render = board_short_err.clone();
+            let access_cookie_err = board_access_cookie_from_jar(&jar, &board_short_err);
             let pool = state.db.clone();
-            let current_theme = current_theme.clone();
             let viewer_key = super::viewer_preference_key(&client_ip, &jar);
             let html = crate::middleware::data_access::spawn_blocking(move || -> Result<String> {
                 let conn = pool.get()?;
-                // Error re-render only: resolve the board for this request.
-                let board =
-                    db::get_board_by_short(&conn, &board_short_render)?.ok_or_else(|| {
-                        AppError::NotFound(format!("Board /{board_short_render}/ not found"))
-                    })?;
-                let is_admin = posting::is_admin_session(&conn, admin_session_err.as_deref());
+                let access = super::require_posting_access(
+                    &conn,
+                    &board_short_err,
+                    admin_session_err.as_deref(),
+                    access_cookie_err.as_deref(),
+                )?;
                 let page_data = render::load_board_page_data(
                     &conn,
-                    board,
+                    access.board,
                     1,
                     index_threads_per_page(),
                     index_reply_previews(),
-                    is_admin,
+                    access.is_admin,
                     &viewer_key,
                 )?;
                 let banner_selection = crate::banner::resolve_board_banner(
                     &conn,
                     &page_data.board,
                     crate::models::BannerPlacement::Index,
-                    &format!("/{board_short_render}"),
+                    &format!("/{board_short_err}"),
                 )?;
+                drop(conn);
                 let banner_html = crate::banner::render_banner_html(
                     &banner_selection,
                     "board-banner-slot",
@@ -248,7 +243,7 @@ pub(in crate::server) async fn create_thread(
                     new_activity_enabled: false,
                     board_banner_html: &banner_html,
                     current_theme: current_theme.as_deref(),
-                    can_post: true,
+                    can_post: access.can_post,
                     user_preferences,
                 }))
             })

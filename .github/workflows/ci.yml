@@ -58,8 +58,11 @@ jobs:
       - name: Check all targets and features
         run: cargo check --locked --workspace --all-targets --all-features
 
-      - name: Run Clippy
-        run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: Lint default TLS, ACME and manual-only builds
+        run: |
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+          cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings
 
       - name: Run focused regressions
         run: cargo test --locked --workspace --all-features --no-fail-fast
@@ -106,6 +109,7 @@ jobs:
         with:
           toolchain: 1.100.1
           targets: ${{ matrix.target }}
+          components: clippy
 
       - name: Cache Rust artifacts
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -113,6 +117,11 @@ jobs:
           shared-key: platform-smoke
           key: ${{ matrix.target }}
           cache-bin: false
+
+      # Quality covers Linux. One native job per other OS checks its cfg branches.
+      - name: Lint platform-specific code
+        if: matrix.name == 'macos-apple-silicon' || matrix.name == 'windows-x86_64'
+        run: cargo clippy --locked --workspace --all-targets --all-features --target ${{ matrix.target }} -- -D warnings
 
       - name: Build
         run: cargo build --locked --all-features --target ${{ matrix.target }} --verbose

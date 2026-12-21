@@ -22,6 +22,7 @@ use super::{
 };
 use crate::banner;
 use crate::error::{AppError, Result};
+use anyhow::Context as _;
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 
@@ -41,8 +42,11 @@ impl TempZipCleanupGuard {
 
 impl Drop for TempZipCleanupGuard {
     fn drop(&mut self) {
-        if let Some(path) = self.path.take() {
-            drop(std::fs::remove_file(path));
+        if let Some(path) = self.path.take()
+            && let Err(error) = std::fs::remove_file(&path)
+            && error.kind() != std::io::ErrorKind::NotFound
+        {
+            tracing::warn!(target: "admin", %error, "Could not remove temporary backup file");
         }
     }
 }
@@ -253,20 +257,16 @@ pub(super) fn extract_board_archive_from_full_backup(
         &mut archive,
     )?);
 
-    let temp_db = std::env::temp_dir().join(format!(
-        "full_backup_extract_{}_{}.db",
-        board_short,
-        uuid::Uuid::new_v4().simple()
-    ));
+    // Keep the extracted database and any SQLite sidecars under one guard,
+    // including when extraction or manifest construction fails part-way.
+    let staging = tempfile::tempdir().context("Create temporary database directory")?;
+    let temp_db = staging.path().join("chan.db");
     extract_sqlite_db_from_full_backup_archive(&mut archive, &temp_db)?;
-
-    let manifest_result = (|| -> Result<board_manifest::BoardBackupManifest> {
-        let conn = rusqlite::Connection::open(&temp_db)
-            .map_err(|error| AppError::Internal(anyhow::anyhow!("Open temp DB: {error}")))?;
-        build_board_backup_manifest(&conn, board_short)
-    })();
-    drop(std::fs::remove_file(&temp_db));
-    let manifest = manifest_result?;
+    let manifest = {
+        let conn = rusqlite::Connection::open(&temp_db).context("Open temporary database")?;
+        build_board_backup_manifest(&conn, board_short)?
+    };
+    staging.close().context("Remove extracted database")?;
     let manifest_json = serde_json::to_vec_pretty(&manifest).map_err(|error| {
         AppError::Internal(anyhow::anyhow!("Serialize board manifest: {error}"))
     })?;
@@ -278,32 +278,12 @@ pub(super) fn extract_board_archive_from_full_backup(
         &backup_dir,
         &format!("rustchan-board-{board_short}-from-full-{ts}-{nonce}.zip"),
     );
-    let final_path = backup_dir.join(&filename);
     let tmp_path = backup_dir.join(format!("{filename}.tmp"));
-
-    let write_result = write_board_backup_archive(&tmp_path, &manifest_json, None, |zip| {
+    let mut guard = TempZipCleanupGuard::new(tmp_path.clone());
+    write_board_backup_archive(&tmp_path, &manifest_json, None, |zip| {
         copy_board_upload_entries_from_full_backup(&mut archive, zip, board_short)
-    });
-    if let Err(error) = write_result {
-        drop(std::fs::remove_file(&tmp_path));
-        return Err(error);
-    }
-
-    if let Err(error) = safety::verify_board_backup_zip(&tmp_path) {
-        drop(std::fs::remove_file(&tmp_path));
-        return Err(error);
-    }
-
-    std::fs::rename(&tmp_path, &final_path).map_err(|error| {
-        drop(std::fs::remove_file(&tmp_path));
-        AppError::Internal(anyhow::anyhow!("Rename extracted board backup: {error}"))
     })?;
-    crate::config::restrict_private_file_permissions(&final_path).map_err(|error| {
-        AppError::Internal(anyhow::anyhow!(
-            "Set private permissions on {}: {error}",
-            final_path.display()
-        ))
-    })?;
-
-    Ok((final_path, filename))
+    let _verified = safety::verify_board_backup_zip(&tmp_path)?;
+    guard.disarm();
+    Ok((tmp_path, filename))
 }

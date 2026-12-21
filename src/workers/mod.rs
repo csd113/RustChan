@@ -7,6 +7,11 @@ mod recovery;
 mod thread_prune;
 mod thumb_cache;
 
+#[cfg(test)]
+#[cfg(unix)]
+#[path = "tests/media_process.rs"]
+mod tests;
+
 pub(crate) use media_jobs::cleanup_recovered_waveform_placeholders;
 pub(crate) use recovery::MEDIA_RECONCILE_BATCH;
 pub(crate) use recovery::{MediaReconciliation, reconcile_media_job_states};
@@ -58,117 +63,71 @@ pub(crate) enum AsyncWaitOutcome {
     Cancelled,
 }
 
-/// Exit state observed while racing a media subprocess against its deadline.
-enum MediaChildWaitOutcome {
-    /// The direct child exited with this status.
-    Exited(std::process::ExitStatus),
-    /// The configured execution deadline elapsed.
-    TimedOut,
-    /// Application shutdown or explicit cancellation was requested.
-    Cancelled,
-}
-
-/// Waits for an `FFmpeg` child while racing its deadline and cancellation token.
+/// Wait for both pipes and the child within one cancellation scope. Dropping
+/// the wait closes the pipes and signals any remaining process-group members.
 pub(crate) async fn wait_for_ffmpeg_output(
     mut child: tokio::process::Child,
     timeout: Duration,
     cancel: CancellationToken,
 ) -> Result<AsyncWaitOutcome> {
-    let mut process_group = crate::media::process::ProcessGroupGuard::new(child.id());
-    let stdout_reader = child
-        .stdout
-        .take()
-        .map(|stdout| tokio::spawn(read_bounded_async_pipe(stdout)));
-    let stderr_reader = child
-        .stderr
-        .take()
-        .map(|stderr| tokio::spawn(read_bounded_async_pipe(stderr)));
-
-    let outcome = tokio::select! {
-        biased;
-        () = cancel.cancelled() => MediaChildWaitOutcome::Cancelled,
-        result = child.wait() => MediaChildWaitOutcome::Exited(
-            result.context("media subprocess wait failed")?
-        ),
-        () = sleep(timeout) => MediaChildWaitOutcome::TimedOut,
+    let process_group = crate::media::process::ProcessGroupGuard::new(child.id());
+    let stdout = child.stdout.take();
+    let stderr = child.stderr.take();
+    let collect = async {
+        let wait = async {
+            let status = child.wait().await.context("media subprocess wait failed")?;
+            // A descendant can otherwise keep the inherited pipes open.
+            drop(process_group);
+            Ok::<_, anyhow::Error>(status)
+        };
+        let (status, stdout, stderr) = tokio::try_join!(
+            wait,
+            read_bounded_async_pipe(stdout, "stdout"),
+            read_bounded_async_pipe(stderr, "stderr"),
+        )?;
+        Ok(AsyncWaitOutcome::Exited(Output {
+            status,
+            stdout,
+            stderr,
+        }))
     };
-
-    match outcome {
-        MediaChildWaitOutcome::Exited(status) => {
-            process_group.terminate_remaining();
-            let (stdout, stderr) = tokio::join!(
-                join_async_pipe_reader(stdout_reader, "stdout"),
-                join_async_pipe_reader(stderr_reader, "stderr")
-            );
-            Ok(AsyncWaitOutcome::Exited(Output {
-                status,
-                stdout: stdout?,
-                stderr: stderr?,
-            }))
-        }
-        terminal @ (MediaChildWaitOutcome::TimedOut | MediaChildWaitOutcome::Cancelled) => {
-            process_group.terminate_remaining();
-            // Kill the direct child as a non-Unix fallback and protection
-            // against a process-group setup race, then reap it before return.
-            drop(child.start_kill());
-            drop(child.wait().await);
-            let (stdout_result, stderr_result) = tokio::join!(
-                join_async_pipe_reader(stdout_reader, "stdout"),
-                join_async_pipe_reader(stderr_reader, "stderr")
-            );
-            drop(stdout_result);
-            drop(stderr_result);
-
-            Ok(match terminal {
-                MediaChildWaitOutcome::TimedOut => AsyncWaitOutcome::TimedOut,
-                MediaChildWaitOutcome::Cancelled => AsyncWaitOutcome::Cancelled,
-                MediaChildWaitOutcome::Exited(_) => {
-                    return Err(anyhow::anyhow!(
-                        "media subprocess exit state changed unexpectedly"
-                    ));
-                }
-            })
-        }
+    let result = tokio::select! {
+        biased;
+        () = cancel.cancelled() => Ok(AsyncWaitOutcome::Cancelled),
+        outcome = collect => outcome,
+        () = sleep(timeout) => Ok(AsyncWaitOutcome::TimedOut),
+    };
+    // Reap the direct child on cancellation, timeout or read failure, including
+    // platforms without Unix process groups. Both callers also set kill_on_drop.
+    if child.id().is_some() {
+        child
+            .kill()
+            .await
+            .context("Terminate and reap media subprocess")?;
     }
+    result
 }
 
 /// Drains an asynchronous child pipe while retaining a bounded prefix.
 async fn read_bounded_async_pipe(
-    mut pipe: impl tokio::io::AsyncRead + Unpin,
-) -> std::io::Result<Vec<u8>> {
-    const READ_BUFFER_BYTES: usize = 8 * 1024;
-
-    let mut bytes = Vec::with_capacity(READ_BUFFER_BYTES);
-    let mut chunk = [0_u8; READ_BUFFER_BYTES];
-    loop {
-        let read = pipe.read(&mut chunk).await?;
-        if read == 0 {
-            break;
-        }
-
-        let remaining =
-            crate::media::process::MEDIA_SUBPROCESS_OUTPUT_LIMIT_BYTES.saturating_sub(bytes.len());
-        let retain = remaining.min(read);
-        let retained = chunk.get(..retain).ok_or_else(|| {
-            std::io::Error::other("media output retention exceeded its read buffer")
-        })?;
-        bytes.extend_from_slice(retained);
-    }
-    Ok(bytes)
-}
-
-/// Resolves an optional asynchronous pipe reader with contextual errors.
-async fn join_async_pipe_reader(
-    reader: Option<tokio::task::JoinHandle<std::io::Result<Vec<u8>>>>,
-    pipe_name: &str,
+    pipe: Option<impl tokio::io::AsyncRead + Unpin>,
+    name: &str,
 ) -> Result<Vec<u8>> {
-    let Some(reader) = reader else {
+    let Some(mut pipe) = pipe else {
         return Ok(Vec::new());
     };
-    reader
+    let limit = u64::try_from(crate::media::process::MEDIA_SUBPROCESS_OUTPUT_LIMIT_BYTES)?;
+    let mut bytes = Vec::new();
+    let _kept = (&mut pipe)
+        .take(limit)
+        .read_to_end(&mut bytes)
         .await
-        .with_context(|| format!("media subprocess {pipe_name} reader task failed"))?
-        .with_context(|| format!("media subprocess {pipe_name} read failed"))
+        .with_context(|| format!("media subprocess {name} read failed"))?;
+    // Keep draining after the limit so a verbose child cannot block on a full pipe.
+    let _discarded = tokio::io::copy(&mut pipe, &mut tokio::io::sink())
+        .await
+        .with_context(|| format!("media subprocess {name} drain failed"))?;
+    Ok(bytes)
 }
 
 /// Original module target retained by relocated media-execution log events.
@@ -572,23 +531,13 @@ impl JobQueue {
 // Worker pool startup
 /// Spawn the background worker pool. Call exactly once at server startup.
 ///
-/// Returns a vec of `JoinHandles`, one per worker, so the caller can await all
-/// of them during graceful shutdown after cancelling `queue.cancel`.  Without
-/// holding these handles the caller has no way to know when in-progress jobs
-/// have actually finished — the process could exit mid-transcode, leaving DB
-/// rows permanently stuck in `"running"` state and partially-written files on
-/// disk.
-///
-/// Typical shutdown sequence:
-///   `queue.cancel.cancel()`;
-///   `for h in handles { h.await.ok(); }`.
-///
-/// Workers are pure async Tokio tasks — they do not consume OS threads at rest.
+/// Keep the workers owned through startup errors and drain the set after
+/// cancelling the queue so in-progress jobs can persist their terminal state.
 pub(crate) fn start_worker_pool(
     queue: &Arc<JobQueue>,
     ffmpeg_available: bool,
     ffmpeg_vp9_available: bool,
-) -> Vec<tokio::task::JoinHandle<()>> {
+) -> tokio::task::JoinSet<()> {
     let n = std::thread::available_parallelism()
         .map_or(2, NonZero::get)
         .min(4); // cap at 4 to avoid overwhelming SQLite's write lock
@@ -597,10 +546,12 @@ pub(crate) fn start_worker_pool(
 
     (0..n)
         .map(|idx| {
-            let q = Arc::clone(queue);
-            tokio::spawn(async move {
-                worker_loop(idx, q, ffmpeg_available, ffmpeg_vp9_available).await;
-            })
+            worker_loop(
+                idx,
+                Arc::clone(queue),
+                ffmpeg_available,
+                ffmpeg_vp9_available,
+            )
         })
         .collect()
 }
@@ -699,19 +650,7 @@ fn persist_job_completion_once(
         }
     })();
 
-    match result {
-        Ok(failure_state) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Failed to commit background-job completion");
-            }
-            Ok(failure_state)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(&conn, result, "Failed to commit background-job completion")
 }
 
 /// Returns whether a completion error is safe to retry without recovery.
@@ -829,19 +768,7 @@ fn recover_job_after_completion_error_once(
         Ok(Some(failure_state))
     })();
 
-    match result {
-        Ok(failure_state) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Failed to commit background-job recovery");
-            }
-            Ok(failure_state)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(&conn, result, "Failed to commit background-job recovery")
 }
 
 /// Computes the bounded delay between completion-persistence attempts.
@@ -1208,10 +1135,6 @@ struct JobDispatch {
     cancel: CancellationToken,
 }
 
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "the dispatcher mirrors the closed set of background job variants"
-)]
 /// Dispatches a decoded job to the corresponding worker operation.
 async fn handle_job(job_id: i64, job: Job, dispatch: JobDispatch) -> Result<JobExecution> {
     let JobDispatch {

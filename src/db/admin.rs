@@ -520,16 +520,7 @@ pub fn file_ban_appeal(
         Ok(BanAppealSubmission::Filed)
     })();
 
-    match result {
-        Ok(outcome) => {
-            super::commit_transaction(conn, "Failed to commit ban-appeal transaction")?;
-            Ok(outcome)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit ban-appeal transaction")
 }
 
 /// Return all open ban appeals, newest first.
@@ -604,19 +595,7 @@ pub fn accept_ban_appeal(conn: &rusqlite::Connection, appeal_id: i64) -> Result<
         Ok(ip_hash)
     })();
 
-    match result {
-        Ok(ip_hash) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Failed to commit accept-appeal transaction");
-            }
-            Ok(ip_hash)
-        }
-        Err(e) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(e)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit accept-appeal transaction")
 }
 
 /// Check if an appeal has already been filed from this `ip_hash` (any status)

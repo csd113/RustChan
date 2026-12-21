@@ -293,7 +293,11 @@ pub(super) fn dispatch(
                         let reload_after_work = Arc::clone(&force_reload);
                         let redraw_after_work = Arc::clone(&redraw);
                         let mut operations = admitted_operations.lock().await;
-                        while operations.try_join_next().is_some() {}
+                        while let Some(result) = operations.try_join_next() {
+                            if let Err(error) = result {
+                                tracing::error!(target: LOG_TARGET, %error, "Console operation task failed");
+                            }
+                        }
                         let _operation_abort_handle = operations.spawn(async move {
                             let result = tokio::task::spawn_blocking(move || {
                                 let _access = access;

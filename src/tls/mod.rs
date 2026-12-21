@@ -42,7 +42,11 @@ pub(super) enum Acceptor {
     /// the certificate resolver so that newly-issued/renewed certificates are
     /// picked up automatically without restarting the server.
     #[cfg(feature = "tls-acme")]
-    Acme(Arc<rustls_acme::AcmeAcceptor>, Arc<rustls::ServerConfig>),
+    Acme(
+        Arc<rustls_acme::AcmeAcceptor>,
+        Arc<rustls::ServerConfig>,
+        futures::future::BoxFuture<'static, ()>,
+    ),
 }
 
 impl fmt::Debug for Acceptor {
@@ -50,7 +54,7 @@ impl fmt::Debug for Acceptor {
         match self {
             Self::Static(_, _) => formatter.write_str("Acceptor::Static(..)"),
             #[cfg(feature = "tls-acme")]
-            Self::Acme(_, _) => formatter.write_str("Acceptor::Acme(..)"),
+            Self::Acme(..) => formatter.write_str("Acceptor::Acme(..)"),
         }
     }
 }
@@ -61,7 +65,7 @@ impl fmt::Debug for Acceptor {
 /// Resolution order:
 /// 1. `tls.enabled = false` → `None` (HTTP-only, no change to existing behaviour)
 /// 2. `[tls.manual_cert]` → load PEM files from disk
-/// 3. `[tls.acme]` → Let's Encrypt via `rustls-acme` (spawns renewal loop)
+/// 3. `[tls.acme]` → Let's Encrypt via `rustls-acme` (listener owns renewal)
 /// 4. fallback → auto-generate a `localhost` self-signed dev cert via `rcgen`
 ///
 /// # Errors
@@ -84,15 +88,14 @@ pub(super) fn build_acceptor(cfg: &TlsConfig, data_dir: &Path) -> Result<Option<
         tracing::info!(target: "tls", "TLS: starting ACME / Let's Encrypt provisioning");
         #[cfg(feature = "tls-acme")]
         {
-            let (acme_acceptor, server_cfg) = acme::build_acme_acceptor(&cfg.acme, data_dir)?;
-            return Ok(Some(Acceptor::Acme(acme_acceptor, server_cfg)));
+            return acme::build_acme_acceptor(&cfg.acme, data_dir).map(Some);
         }
         #[cfg(not(feature = "tls-acme"))]
         {
             return Err(AppError::Tls(
                 "ACME requested in config but binary was built without the tls-acme feature. \
                  Rebuild with: cargo build --features tls-acme"
-                    .to_string(),
+                    .to_owned(),
             ));
         }
     }
@@ -107,7 +110,7 @@ pub(super) fn build_acceptor(cfg: &TlsConfig, data_dir: &Path) -> Result<Option<
         Err(AppError::Tls(
             "TLS is enabled but no certificate source is available. Configure [tls.manual_cert] \
              or rebuild with a certificate feature such as `tls-self-signed` or `tls-acme`."
-                .to_string(),
+                .to_owned(),
         ))
     }
 }

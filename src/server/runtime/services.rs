@@ -7,7 +7,7 @@ use super::{
 use crate::{config::CONFIG, db::DbPool, middleware::AppState};
 use anyhow::Context as _;
 use std::{sync::Arc, time::Duration};
-use tokio::task::{JoinHandle, JoinSet};
+use tokio::task::JoinSet;
 
 /// Checked timer values, validated before database initialization.
 pub(super) struct Schedule {
@@ -56,10 +56,7 @@ impl Schedule {
 }
 
 /// Start dispatch only after startup recovery. The supervisor owns all handles.
-pub(super) fn start_workers(
-    pool: DbPool,
-    capabilities: Capabilities,
-) -> (AppState, Vec<JoinHandle<()>>) {
+pub(super) fn start_workers(pool: DbPool, capabilities: Capabilities) -> (AppState, JoinSet<()>) {
     let Capabilities {
         ffmpeg: ffmpeg_available,
         webm: ffmpeg_webm_status,

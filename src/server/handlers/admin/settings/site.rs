@@ -44,10 +44,6 @@ fn resolved_checkbox_setting(
 }
 
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "site setting validation and persistence remain together to avoid partial updates"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "cross-field site validation and the atomic settings update share one request boundary"
 )]

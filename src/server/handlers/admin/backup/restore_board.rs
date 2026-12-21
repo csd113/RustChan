@@ -1,4 +1,4 @@
-use super::downloads::write_temp_board_download_token;
+use super::downloads::{publish_board_download, safe_backup_file_path};
 use super::http::{
     RestoreKind, log_restore_upload_started, redirect_page_response, restore_auth_preflight,
     restore_error_redirect_target, restore_failure_response, restore_start_response,
@@ -17,7 +17,7 @@ use super::safety::{
 };
 use super::{
     BOARD_BACKUP_RESTORE_SECTION, RestoreSavedForm, board_backup_dir, board_manifest,
-    full_backup_dir, restore_archive, safety, temp_board_download_dir,
+    full_backup_dir, restore_archive, safety,
 };
 use crate::config::CONFIG;
 use crate::error::{AppError, Result};
@@ -28,8 +28,9 @@ use crate::handlers::admin::{
 use crate::handlers::is_xml_http_request;
 use crate::middleware::AppState;
 use crate::models::BoardAccessMode;
-use crate::utils::crypto::{new_session_id, verify_password};
+use crate::utils::crypto::verify_password;
 use crate::{banner, db};
+use anyhow::Context as _;
 use axum::extract::{Form, Multipart, Request, State};
 use axum::http::HeaderMap;
 use axum::response::{Redirect, Response};
@@ -976,15 +977,42 @@ pub(in crate::server) struct ExtractBoardFromFullBackupForm {
     csrf: Option<String>,
 }
 
-enum ExtractBoardFromFullBackupOutcome {
-    Download { filename: String },
-    Restore { board_short: String },
+/// Parse and extract from one handle. Recheck the session before mutating data.
+fn restore_board_zip(
+    pool: &db::DbPool,
+    session_id: Option<&str>,
+    upload_dir: &str,
+    archive_path: &Path,
+    budget: u64,
+    label: &str,
+    completion_log: &str,
+) -> Result<String> {
+    let file = std::fs::File::open(archive_path).context("Open board backup ZIP")?;
+    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file))
+        .map_err(|error| AppError::BadRequest(format!("Invalid zip: {error}")))?;
+    let manifest = parse_board_backup_manifest_from_zip(&mut archive)?;
+    let conn = pool.get()?;
+    let _admin_id = require_admin_session_sid(&conn, session_id)?;
+    execute_board_restore(
+        &conn,
+        upload_dir,
+        manifest,
+        |staged_root| safety::extract_uploads_with_budget(&mut archive, staged_root, budget),
+        label,
+        completion_log,
+    )
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "authentication, source verification, extraction, and download issuance form one request"
-)]
+enum ExtractBoardFromFullBackupOutcome {
+    Download {
+        filename: String,
+        download_token: String,
+    },
+    Restore {
+        board_short: String,
+    },
+}
+
 pub(in crate::server) async fn extract_board_from_full_backup(
     State(state): State<AppState>,
     jar: CookieJar,
@@ -999,93 +1027,62 @@ pub(in crate::server) async fn extract_board_from_full_backup(
 
     let safe_filename = validate_saved_backup_reference(&form.filename)?;
     let safe_board = sanitize_board_short_value(&form.board_short)?;
-    let action = form.action.clone();
+    let action = form.action;
     let upload_dir = CONFIG.upload_dir.clone();
 
     let outcome_result = crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
         move || -> Result<ExtractBoardFromFullBackupOutcome> {
             let _operation_guard = maintenance_guard;
-            let conn = pool.get()?;
-            require_admin_session_sid(&conn, session_id.as_deref()).map(|_completed_value| ())?;
+            let auth_conn = pool.get()?;
+            require_admin_session_sid(&auth_conn, session_id.as_deref())
+                .map(|_completed_value| ())?;
 
+            drop(auth_conn);
             let full_backup_dir_path = crate::config::backups_dir().join(&safe_filename);
-            let full_backup_path = full_backup_dir().join(&safe_filename);
             let (temp_board_backup_path, temp_board_backup_filename, restore_budget) =
                 if full_backup_dir_path.is_dir() {
-                    let (temp_zip_path, filename, budget) =
-                        extract_board_archive_from_saved_full_backup(
-                            &full_backup_dir_path,
-                            &safe_board,
-                        )?;
-                    let mut temp_zip_guard =
-                        restore_archive::TempZipCleanupGuard::new(temp_zip_path.clone());
-                    let staged_path = temp_board_download_dir().join(&filename);
-                    std::fs::rename(&temp_zip_path, &staged_path).map_err(|error| {
-                        AppError::Internal(anyhow::anyhow!(
-                            "Stage extracted board backup {}: {error}",
-                            staged_path.display()
-                        ))
-                    })?;
-                    temp_zip_guard.disarm();
-                    (staged_path, filename, budget)
+                    extract_board_archive_from_saved_full_backup(
+                        &full_backup_dir_path,
+                        &safe_board,
+                    )?
                 } else {
+                    let full_backup_path =
+                        safe_backup_file_path(&full_backup_dir(), &safe_filename)?;
                     let (path, filename) =
                         extract_board_archive_from_full_backup(&full_backup_path, &safe_board)?;
                     (path, filename, safety::RESTORE_TOTAL_EXTRACTED_MAX_BYTES)
                 };
 
+            let mut cleanup =
+                restore_archive::TempZipCleanupGuard::new(temp_board_backup_path.clone());
             match action.as_str() {
-                "download" => Ok(ExtractBoardFromFullBackupOutcome::Download {
-                    filename: temp_board_backup_filename,
-                }),
-                "restore" => {
-                    let restore_result = (|| -> Result<String> {
-                        let zip_file =
-                            std::fs::File::open(&temp_board_backup_path).map_err(|_error| {
-                                AppError::NotFound("Extracted board backup file not found.".into())
-                            })?;
-                        let mut manifest_archive = zip::ZipArchive::new(std::io::BufReader::new(
-                            zip_file,
-                        ))
-                        .map_err(|error| AppError::BadRequest(format!("Invalid zip: {error}")))?;
-                        let manifest = parse_board_backup_manifest_from_zip(&mut manifest_archive)?;
-
-                        let extract_file =
-                            std::fs::File::open(&temp_board_backup_path).map_err(|_error| {
-                                AppError::NotFound("Extracted board backup file not found.".into())
-                            })?;
-                        let mut extract_archive = zip::ZipArchive::new(std::io::BufReader::new(
-                            extract_file,
-                        ))
-                        .map_err(|error| AppError::BadRequest(format!("Invalid zip: {error}")))?;
-
-                        execute_board_restore(
-                            &conn,
-                            &upload_dir,
-                            manifest,
-                            |staged_root| {
-                                safety::extract_uploads_with_budget(
-                                    &mut extract_archive,
-                                    staged_root,
-                                    restore_budget,
-                                )
-                            },
-                            "Board restore-from-full",
-                            "Board restore-from-full completed",
-                        )
-                    })();
-                    drop(std::fs::remove_file(&temp_board_backup_path));
-                    restore_result.map(|board_short| ExtractBoardFromFullBackupOutcome::Restore {
-                        board_short,
+                "download" => {
+                    let download_token = publish_board_download(
+                        &temp_board_backup_path,
+                        &temp_board_backup_filename,
+                    )?;
+                    cleanup.disarm();
+                    Ok(ExtractBoardFromFullBackupOutcome::Download {
+                        filename: temp_board_backup_filename,
+                        download_token,
                     })
                 }
-                _ => {
-                    drop(std::fs::remove_file(&temp_board_backup_path));
-                    Err(AppError::BadRequest(
-                        "Unknown board extraction action.".into(),
-                    ))
+                "restore" => {
+                    let board_short = restore_board_zip(
+                        &pool,
+                        session_id.as_deref(),
+                        &upload_dir,
+                        &temp_board_backup_path,
+                        restore_budget,
+                        "Board restore-from-full",
+                        "Board restore-from-full completed",
+                    )?;
+                    Ok(ExtractBoardFromFullBackupOutcome::Restore { board_short })
                 }
+                _ => Err(AppError::BadRequest(
+                    "Unknown board extraction action.".into(),
+                )),
             }
         }
     })
@@ -1111,14 +1108,13 @@ pub(in crate::server) async fn extract_board_from_full_backup(
     };
 
     match outcome {
-        ExtractBoardFromFullBackupOutcome::Download { filename } => {
-            let download_token = new_session_id();
-            write_temp_board_download_token(&filename, &download_token)?;
-            Ok(Redirect::to(&format!(
-                "/admin/backup/download/temp-board/{filename}?cleanup=1&token={download_token}"
-            ))
-            .into_response())
-        }
+        ExtractBoardFromFullBackupOutcome::Download {
+            filename,
+            download_token,
+        } => Ok(Redirect::to(&format!(
+            "/admin/backup/download/temp-board/{filename}?cleanup=1&token={download_token}"
+        ))
+        .into_response()),
         ExtractBoardFromFullBackupOutcome::Restore { board_short } => {
             Ok(admin_panel_redirect_anchor_open(
                 &format!("Board /{board_short}/ restored."),
@@ -1155,49 +1151,24 @@ pub(in crate::server) async fn restore_saved_board_backup(
                 let conn = pool.get()?;
                 require_admin_session_sid(&conn, session_id.as_deref())
                     .map(|_completed_value| ())?;
+                drop(conn);
                 let root_dir = crate::config::backups_dir().join(&safe_filename);
-                let legacy_zip_path = board_backup_dir().join(&safe_filename);
-                let restore_archive_path = if root_dir.is_dir() {
-                    let (path, _filename, budget) =
-                        prepare_saved_board_restore_archive(&root_dir, None)?;
-                    Some((path, budget))
-                } else {
-                    None
-                };
-                let _restore_archive_guard = restore_archive_path
-                    .as_ref()
-                    .map(|(path, _)| restore_archive::TempZipCleanupGuard::new(path.clone()));
-                let restore_budget = restore_archive_path
-                    .as_ref()
-                    .map_or(safety::RESTORE_TOTAL_EXTRACTED_MAX_BYTES, |(_, budget)| {
-                        *budget
-                    });
-                let archive_path = restore_archive_path
-                    .as_ref()
-                    .map_or(legacy_zip_path.as_path(), |(path, _)| path.as_path());
-
-                let zip_file = std::fs::File::open(archive_path)
-                    .map_err(|_error| AppError::NotFound("Backup file not found.".into()))?;
-                let mut manifest_archive = zip::ZipArchive::new(std::io::BufReader::new(zip_file))
-                    .map_err(|e| AppError::BadRequest(format!("Invalid zip: {e}")))?;
-                let manifest = parse_board_backup_manifest_from_zip(&mut manifest_archive)?;
-                let extract_file = std::fs::File::open(archive_path)
-                    .map_err(|_error| AppError::NotFound("Backup file not found.".into()))?;
-                let mut extract_archive =
-                    zip::ZipArchive::new(std::io::BufReader::new(extract_file))
-                        .map_err(|e| AppError::BadRequest(format!("Invalid zip: {e}")))?;
-
-                execute_board_restore(
-                    &conn,
+                let (archive_path, budget, _cleanup) =
+                    if root_dir.try_exists().context("Locate saved board backup")? {
+                        let (path, _filename, budget) =
+                            prepare_saved_board_restore_archive(&root_dir, None)?;
+                        let guard = restore_archive::TempZipCleanupGuard::new(path.clone());
+                        (path, budget, Some(guard))
+                    } else {
+                        let path = safe_backup_file_path(&board_backup_dir(), &safe_filename)?;
+                        (path, safety::RESTORE_TOTAL_EXTRACTED_MAX_BYTES, None)
+                    };
+                restore_board_zip(
+                    &pool,
+                    session_id.as_deref(),
                     &upload_dir,
-                    manifest,
-                    |staged_root| {
-                        safety::extract_uploads_with_budget(
-                            &mut extract_archive,
-                            staged_root,
-                            restore_budget,
-                        )
-                    },
+                    &archive_path,
+                    budget,
                     "Board restore-saved",
                     "Board restore-saved completed",
                 )
@@ -1226,10 +1197,6 @@ pub(in crate::server) async fn restore_saved_board_backup(
     }
 }
 
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "board restore validation, mutation, and rollback remain one guarded operation"
-)]
 #[expect(
     clippy::too_many_lines,
     reason = "restore upload validation, mutation, rollback, and response handling form one guarded request"
@@ -1283,38 +1250,26 @@ pub(in crate::server) async fn board_restore(
         crate::middleware::data_access::spawn_blocking({
             let pool = state.db.clone();
             move || -> Result<String> {
-                use std::io::Read as _;
+                use std::io::BufRead as _;
                 let _operation_guard = maintenance_guard;
+                let auth_conn = pool.get()?;
+                let _authorized = require_admin_session_sid(&auth_conn, session_id.as_deref())?;
+                drop(auth_conn);
 
-                let conn = pool.get()?;
-                require_admin_session_sid(&conn, session_id.as_deref())
-                    .map(|_completed_value| ())?;
-
-                let mut magic = [0u8; 4];
-                let mut probe = zip_tmp
-                    .reopen()
-                    .map_err(|e| AppError::Internal(anyhow::anyhow!("Reopen: {e}")))?;
-                let n = probe.read(&mut magic).unwrap_or(0);
-                drop(probe);
-
-                let is_zip = n >= 4
-                    && magic[0] == b'P'
-                    && magic[1] == b'K'
-                    && magic[2] == 0x03
-                    && magic[3] == 0x04;
-                let is_json = if n >= 3 && magic[0] == 0xef && magic[1] == 0xbb && magic[2] == 0xbf
-                {
-                    n >= 4 && magic[3] == b'{'
-                } else {
-                    n >= 1 && magic[0] == b'{'
-                };
+                let mut reader = std::io::BufReader::new(zip_tmp);
+                let prefix = reader
+                    .fill_buf()
+                    .context("Read uploaded board archive header")?;
+                let magic = prefix.get(..4).unwrap_or(prefix);
+                let is_zip = magic.starts_with(b"PK\x03\x04");
+                let is_json = magic.starts_with(b"{") || magic.starts_with(b"\xef\xbb\xbf{");
                 tracing::info!(
                     target: "admin",
                     route = RestoreKind::Board.route(),
                     filename = uploaded_filename.as_deref().unwrap_or("<missing>"),
                     temp_file_size = file_size,
-                    probe_len = n,
-                    magic = %format_magic_bytes(magic.get(..n.min(magic.len())).unwrap_or(&[])),
+                    probe_len = magic.len(),
+                    magic = %format_magic_bytes(magic),
                     is_zip,
                     is_json,
                     "{} detected uploaded file format",
@@ -1329,10 +1284,7 @@ pub(in crate::server) async fn board_restore(
                 }
 
                 let (manifest, mut archive_opt) = if is_zip {
-                    let f = zip_tmp
-                        .reopen()
-                        .map_err(|e| AppError::Internal(anyhow::anyhow!("Reopen zip: {e}")))?;
-                    let mut archive = zip::ZipArchive::new(std::io::BufReader::new(f))
+                    let mut archive = zip::ZipArchive::new(reader)
                         .map_err(|e| AppError::BadRequest(format!("Invalid zip: {e}")))?;
                     let entry_names = archive
                         .file_names()
@@ -1373,18 +1325,10 @@ pub(in crate::server) async fn board_restore(
                         "{} parsed board backup manifest from zip",
                         RestoreKind::Board.title()
                     );
-                    let f2 = zip_tmp
-                        .reopen()
-                        .map_err(|e| AppError::Internal(anyhow::anyhow!("Reopen zip (2): {e}")))?;
-                    let archive2 = zip::ZipArchive::new(std::io::BufReader::new(f2))
-                        .map_err(|e| AppError::Internal(anyhow::anyhow!("Reopen archive: {e}")))?;
-                    (manifest, Some(archive2))
+                    (manifest, Some(archive))
                 } else {
-                    let mut f = zip_tmp
-                        .reopen()
-                        .map_err(|e| AppError::Internal(anyhow::anyhow!("Reopen json: {e}")))?;
                     let buf = read_limited_bytes(
-                        &mut f,
+                        &mut reader,
                         BOARD_MANIFEST_MAX_BYTES,
                         "board.json manifest",
                     )?;
@@ -1406,6 +1350,8 @@ pub(in crate::server) async fn board_restore(
                     );
                     (manifest, None)
                 };
+                let conn = pool.get()?;
+                let _admin_id = require_admin_session_sid(&conn, session_id.as_deref())?;
                 execute_board_restore(
                     &conn,
                     &upload_dir,

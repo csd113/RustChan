@@ -1125,10 +1125,6 @@ pub(crate) fn render_linked_post(
 /// `escape_html()`. Do not change the `body_html` insertion without ensuring
 /// the upstream sanitiser is still in place.
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "post rendering keeps its security-sensitive escaping and media branches together"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "post rendering keeps all media variants and security-sensitive escaping together"
 )]

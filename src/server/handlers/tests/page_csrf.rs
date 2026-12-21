@@ -1,11 +1,7 @@
 //! Shared handler checks for rendered CSRF action and preference scopes.
 
 /// Validate actual rendered action and preferences fields against their intended scopes.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the shared test helper stays crate-visible through the private handler facade"
-)]
-pub(crate) fn check_action_page_csrf(
+pub(in crate::server::handlers) fn check_action_page_csrf(
     page: &str,
     raw: &str,
     scope: &str,

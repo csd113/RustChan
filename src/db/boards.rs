@@ -734,16 +734,7 @@ pub fn delete_board(conn: &rusqlite::Connection, id: i64) -> Result<super::Delet
         })
     })();
 
-    match result {
-        Ok(safe) => {
-            super::commit_transaction(conn, "Failed to commit delete_board transaction")?;
-            Ok(safe)
-        }
-        Err(e) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(e)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit delete_board transaction")
 }
 
 // Per-board stats (terminal display)

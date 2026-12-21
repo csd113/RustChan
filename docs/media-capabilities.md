@@ -141,7 +141,10 @@ The PNG path does not preserve APNG animation, and high-bit-depth input becomes
 Decoded dimensions, animation frames, audio samples/packets, container work,
 PDF syntax/expansion, queues, and active media work are bounded. FFmpeg output,
 deadlines, and descendant-process cleanup are handled in
-[`src/media/process.rs`](../src/media/process.rs). No production path invokes
+[`src/media/process.rs`](../src/media/process.rs) and
+[`src/workers/mod.rs`](../src/workers/mod.rs). Workers retain up to 64 KiB
+from each output pipe and drain both under the job deadline. On Unix, cleanup
+signals the isolated process group directly. No production path invokes
 `ffprobe` or an external image/PDF renderer.
 
 `ffmpeg_timeout_secs` also sets a cooperative deadline across native image

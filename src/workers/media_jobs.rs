@@ -361,19 +361,11 @@ fn persist_transcoded_webm(
             &webm_sha256,
             persisted_size,
         );
-        let finish = match finish {
-            Ok(finish) => {
-                if let Err(error) = conn.execute_batch("COMMIT") {
-                    drop(conn.execute_batch("ROLLBACK"));
-                    return Err(error).context("Failed to commit atomic video-job completion");
-                }
-                finish
-            }
-            Err(error) => {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error);
-            }
-        };
+        let finish = crate::db::finish_transaction(
+            &conn,
+            finish,
+            "Failed to commit atomic video-job completion",
+        )?;
         finalize_media_cleanup(
             &conn,
             &CONFIG.upload_dir,
@@ -700,27 +692,20 @@ fn waveform_finalise(
             png_rel,
             &audio_sha256,
         );
-        match db_result {
-            Ok(finish) => {
-                if let Err(error) = conn.execute_batch("COMMIT") {
-                    drop(conn.execute_batch("ROLLBACK"));
-                    return Err(error).context("Failed to commit waveform persistence");
-                }
-                finalize_media_cleanup(
-                    &conn,
-                    upload_root.to_string_lossy().as_ref(),
-                    &finish.cleanup,
-                    post_id,
-                    job_id,
-                    "audio_waveform",
-                );
-                Ok(())
-            }
-            Err(error) => {
-                drop(conn.execute_batch("ROLLBACK"));
-                Err(error)
-            }
-        }
+        let finish = crate::db::finish_transaction(
+            &conn,
+            db_result,
+            "Failed to commit waveform persistence",
+        )?;
+        finalize_media_cleanup(
+            &conn,
+            upload_root.to_string_lossy().as_ref(),
+            &finish.cleanup,
+            post_id,
+            job_id,
+            "audio_waveform",
+        );
+        Ok(())
     })();
     if let Err(error) = result {
         if installed_new && let Err(cleanup_error) = std::fs::remove_file(png_abs) {

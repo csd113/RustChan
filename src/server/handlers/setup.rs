@@ -531,9 +531,7 @@ async fn load_setup_state(
                 };
                 return Err(AppError::NotFound(message.into()));
             }
-            let is_admin = session_id
-                .as_deref()
-                .is_some_and(|sid| db::get_session(&conn, sid).ok().flatten().is_some());
+            let is_admin = super::admin::has_admin_session(&conn, session_id.as_deref())?;
             if setup_state.requires_admin_auth() && !is_admin {
                 return Err(AppError::Forbidden(
                     "Current admin authentication is required to reopen setup.".into(),

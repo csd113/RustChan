@@ -8,7 +8,7 @@ pub(super) use layout::{
     IncompleteBackup, backups_root_dir, build_backup_id, build_readme, copy_file_and_hash,
     create_backup_root, list_saved_backup_layouts, load_manifest, load_metadata,
     logical_upload_path_to_runtime, runtime_upload_path_to_logical, scan_dir_stats,
-    sha256_hex_for_bytes, sha256_hex_for_file, validate_logical_path,
+    sha256_hex_for_bytes, sha256_hex_for_file, sha256_hex_for_reader, validate_logical_path,
     validate_saved_backup_metadata, write_json_pretty, write_root_checksums, write_text,
 };
 pub(in crate::server) use manifest::BackupStorageMode;

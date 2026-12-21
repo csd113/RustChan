@@ -77,14 +77,20 @@ For application changes, run the baseline checks:
 ```sh
 cargo fmt --all --check
 cargo check --locked --workspace --all-targets --all-features
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings -D clippy::all -D clippy::pedantic -D clippy::nursery -D clippy::cargo
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo clippy --locked --workspace --all-targets --no-default-features -- -D warnings
 cargo build --locked --workspace --all-features
-cargo test --locked --workspace --all-features
+cargo test --locked --workspace --all-features --no-fail-fast
 RUSTDOCFLAGS="-D warnings" cargo doc --locked --workspace --all-features --no-deps
 ```
 
 The last line uses POSIX-shell environment syntax. In PowerShell set
 `$env:RUSTDOCFLAGS = "-D warnings"` before the `cargo doc` command.
+
+[rustfmt.toml](rustfmt.toml) pins the 2024 style for the normal format check.
+Clippy checks the default self-signed build, the ACME build and the manual-only
+TLS fallback. CI also lints the macOS and Windows paths with all features.
 
 The focused regressions use small synthetic inputs for CSRF/uploads, update
 checks, retained recovery, log counting, console behavior, and backup safety.
@@ -122,10 +128,14 @@ and their Rust admission and migration checks intact.
 
 See [runtime ownership](docs/runtime.md) for the CLI, library and server boundaries.
 
-The workspace lint tables in [Cargo.toml](Cargo.toml) define Rust/Clippy policy;
-unsafe Rust is forbidden. New workspace packages inherit it with
-`[lints] workspace = true`. Keep lint exceptions narrow with a reason at the
-code. Both patched crates in `vendor/` are outside the workspace and retain
+The workspace lint tables in [Cargo.toml](Cargo.toml) deny warnings and forbid
+unsafe Rust. The named pedantic and nursery lints preserve the pinned compiler's
+coverage. Review additions individually when the toolchain changes.
+[clippy.toml](clippy.toml) identifies database and map guards that must be
+released before an await. New workspace packages inherit the lint policy with
+`[lints] workspace = true`. Use a narrow `#[expect(..., reason = "...")]` for a
+verified exception. Unfulfilled expectations fail the build.
+Both patched crates in `vendor/` are outside the workspace and retain
 their upstream lint configuration. Review dependency exceptions in [deny.toml](deny.toml).
 
 Treat posts, uploads, archives, paths, cookies, headers, configuration, environment

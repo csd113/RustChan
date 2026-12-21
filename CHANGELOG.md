@@ -7,6 +7,12 @@ working branch and are not part of the latest published download.
 
 ## Unreleased
 
+- Posting rechecks board access after uploads, including before displaying
+  a rejected post on a board or thread page.
+- Backup downloads release temporary files when the stream closes. Restores
+  reject duplicate upload fields and deletion checks the saved backup's identity.
+- Shutdown waits for outstanding database work and reports failed tasks or
+  incomplete checkpoints. FFmpeg cancellation also closes its output readers.
 - Post numbers in board previews and search results open the right page of
   replies. Quotes work even when the post is off the page and JavaScript is off.
 - Browser setup loads a preset in one step. Review shows who can read and

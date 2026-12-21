@@ -2,7 +2,6 @@
 use crate::error::Result;
 use crate::{config::AcmeConfig, error::AppError};
 use rustls::ServerConfig;
-use rustls_acme::AcmeAcceptor;
 use std::{fmt::Debug, net::IpAddr, path::Path, sync::Arc};
 
 #[cfg(unix)]
@@ -12,10 +11,10 @@ use std::os::unix::fs::PermissionsExt as _;
 // Public entry point
 // ---------------------------------------------------------------------------
 /// Configure Let's Encrypt certificate provisioning via rustls-acme and
-/// return a shared [`AcmeAcceptor`] and [`ServerConfig`] for serving valid
+/// return a shared [`rustls_acme::AcmeAcceptor`] and [`ServerConfig`] for serving valid
 /// certificates once the ACME challenge has completed.
 ///
-/// A background task is spawned to run the ACME event loop, which handles:
+/// The bound listener drives the ACME event loop, which handles:
 /// - Initial certificate issuance
 /// - TLS-ALPN-01 challenge responses (no port 80 required)
 /// - Automatic renewal before expiry
@@ -29,10 +28,7 @@ use std::os::unix::fs::PermissionsExt as _;
 /// - [`validate_acme_config`] rejects the provided [`AcmeConfig`] (e.g.
 ///   empty or invalid domains, empty email string), or
 /// - the ACME cache directory cannot be created on disk.
-pub(super) fn build_acme_acceptor(
-    cfg: &AcmeConfig,
-    data_dir: &Path,
-) -> Result<(Arc<AcmeAcceptor>, Arc<ServerConfig>)> {
+pub(super) fn build_acme_acceptor(cfg: &AcmeConfig, data_dir: &Path) -> Result<super::Acceptor> {
     validate_acme_config(cfg)?;
 
     let cache_dir = data_dir.join(&cfg.cache_dir);
@@ -106,15 +102,11 @@ pub(super) fn build_acme_acceptor(
     )]
     let acme_acceptor = Arc::new(state.acceptor());
 
-    // Spawn the event loop. This task must stay alive for the lifetime of
-    // the server process — it drives ACME challenge responses and renewals.
+    // Poll renewal only after bind succeeds. The listener owns the future
+    // through shutdown, including early errors and forced cancellation.
     let env_label = if cfg.staging { "staging" } else { "production" };
-    drop(tokio::spawn(run_acme_event_loop(
-        state,
-        env_label.to_owned(),
-    )));
-
-    Ok((acme_acceptor, server_cfg))
+    let renewal = Box::pin(run_acme_event_loop(state, env_label.to_owned()));
+    Ok(super::Acceptor::Acme(acme_acceptor, server_cfg, renewal))
 }
 
 // ---------------------------------------------------------------------------
@@ -129,10 +121,6 @@ pub(super) fn build_acme_acceptor(
 ///
 /// The loop exits only when the underlying stream closes, which normally
 /// only happens when the process shuts down.
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "the ACME stream loop directly models all terminal and retryable event states"
-)]
 async fn run_acme_event_loop<EC, EA>(mut state: rustls_acme::AcmeState<EC, EA>, env_label: String)
 where
     EC: Debug + Send + 'static,

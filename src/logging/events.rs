@@ -494,10 +494,6 @@ fn normalize_message_text(message: &str) -> String {
 }
 
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "message rewriting intentionally centralizes the closed set of upstream log patterns"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "keeping the closed message-rewrite table together makes overlapping upstream patterns auditable"
 )]

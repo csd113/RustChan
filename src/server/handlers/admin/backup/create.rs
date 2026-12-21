@@ -1,4 +1,4 @@
-use super::downloads::{prune_stale_temp_board_downloads, write_temp_board_download_token};
+use super::downloads::{prune_stale_temp_board_downloads, publish_board_download};
 use super::listing::{BackupListKind, enforce_full_backup_retention, invalidate_backup_list_cache};
 use super::safety::{log_backup_phase, log_backup_progress, validate_board_short_name};
 use super::saved_backup::BackupStorageMode;
@@ -14,7 +14,6 @@ use crate::handlers::admin::{
     require_admin_session_sid,
 };
 use crate::middleware::AppState;
-use crate::utils::crypto::new_session_id;
 use crate::{banner, db};
 use axum::extract::{Form, State};
 use axum::http::{HeaderMap, header};
@@ -27,10 +26,6 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "full backup stages and cleanup remain together to preserve a fail-closed operation"
-)]
 #[expect(
     clippy::too_many_lines,
     reason = "snapshot, manifest, payload publication, and cleanup share one fail-closed backup operation"
@@ -820,10 +815,6 @@ pub(in crate::server) struct BoardBackupCreateForm {
 }
 
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "board backup validation, snapshotting, and packaging form one guarded operation"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "board validation, snapshotting, archive publication, and cleanup share one operation"
 )]
@@ -856,15 +847,16 @@ pub(in crate::server) async fn create_board_backup(
     let upload_dir = CONFIG.upload_dir.clone();
     let progress = std::sync::Arc::clone(&state.backup_progress);
 
-    let filename = crate::middleware::data_access::spawn_blocking({
+    let download = crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
-        move || -> Result<String> {
+        move || -> Result<Option<(String, String)>> {
             let _operation_guard = maintenance_guard;
             let conn = pool.get()?;
             require_admin_session_sid(&conn, session_id.as_deref()).map(|_completed_value| ())?;
             progress.reset(crate::middleware::backup_phase::SNAPSHOT_DB);
             log_backup_phase(crate::middleware::backup_phase::SNAPSHOT_DB);
             let manifest = build_board_backup_manifest(&conn, &board_short)?;
+            drop(conn);
             let manifest_json = serde_json::to_vec_pretty(&manifest)
                 .map_err(|error| AppError::Internal(anyhow::anyhow!("JSON: {error}")))?;
             if u64::try_from(manifest_json.len()).unwrap_or(u64::MAX) > safety::BOARD_MANIFEST_MAX_BYTES {
@@ -914,31 +906,20 @@ pub(in crate::server) async fn create_board_backup(
                     .files_total
                     .store(file_count.saturating_add(1), Ordering::Relaxed);
 
-                let build_result = write_board_backup_archive_from_dir(
+                let mut tmp_guard = super::restore_archive::TempZipCleanupGuard::new(tmp_path.clone());
+                write_board_backup_archive_from_dir(
                     &tmp_path,
                     &manifest_json,
                     uploads_base,
                     &board_upload_path,
                     Some(&progress),
-                );
-
-                if let Err(error) = build_result {
-                    drop(std::fs::remove_file(&tmp_path));
-                    return Err(error);
-                }
-
-                if let Err(error) = safety::verify_board_backup_zip(&tmp_path) {
-                    drop(std::fs::remove_file(&tmp_path));
-                    return Err(error);
-                }
-
-                std::fs::rename(&tmp_path, &final_path).map_err(|error| {
-                    drop(std::fs::remove_file(&tmp_path));
-                    AppError::Internal(anyhow::anyhow!("Rename board backup: {error}"))
-                })?;
-                restrict_backup_file(&final_path)?;
-
-                let size = std::fs::metadata(&final_path).map_or(0, |metadata| metadata.len());
+                )?;
+                let _verified_manifest = safety::verify_board_backup_zip(&tmp_path)?;
+                let size = std::fs::metadata(&tmp_path)
+                    .map_err(|error| AppError::Internal(anyhow::anyhow!("Stat board backup: {error}")))?
+                    .len();
+                let token = publish_board_download(&tmp_path, &filename)?;
+                tmp_guard.disarm();
                 tracing::info!(
                     target: "admin",
                     board = %board_short,
@@ -951,7 +932,7 @@ pub(in crate::server) async fn create_board_backup(
                     .phase
                     .store(crate::middleware::backup_phase::DONE, Ordering::Relaxed);
                 log_backup_phase(crate::middleware::backup_phase::DONE);
-                return Ok(filename);
+                return Ok(Some((filename, token)));
             }
 
             let uploads_base = Path::new(&upload_dir);
@@ -1037,45 +1018,34 @@ pub(in crate::server) async fn create_board_backup(
                 .phase
                 .store(crate::middleware::backup_phase::DONE, Ordering::Relaxed);
             log_backup_phase(crate::middleware::backup_phase::DONE);
-            Ok(backup_ref)
+            Ok(None)
         }
     })
     .await
     .map_err(|error| AppError::Internal(anyhow::anyhow!(error)))??;
 
-    let wants_json = headers
-        .get("x-requested-with")
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.eq_ignore_ascii_case("XMLHttpRequest"))
-        && headers
-            .get("x-rustchan-download-after-create")
+    if let Some((filename, token)) = download {
+        let url = format!("/admin/backup/download/temp-board/{filename}?cleanup=1&token={token}");
+        let wants_json = headers
+            .get("x-requested-with")
             .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value == "1");
-
-    if wants_json {
-        let download_token = new_session_id();
-        write_temp_board_download_token(&filename, &download_token)?;
-        let body = serde_json::json!({
-            "filename": filename,
-            "download_url": format!(
-                "/admin/backup/download/temp-board/{filename}?cleanup=1&token={download_token}"
-            ),
-            "board": board_short_for_flash,
-        });
-        return Ok((
-            [(header::CONTENT_TYPE, "application/json".to_owned())],
-            body.to_string(),
-        )
-            .into_response());
-    }
-
-    if form.download_after_create.as_deref() == Some("1") {
-        let download_token = new_session_id();
-        write_temp_board_download_token(&filename, &download_token)?;
-        return Ok(Redirect::to(&format!(
-            "/admin/backup/download/temp-board/{filename}?cleanup=1&token={download_token}"
-        ))
-        .into_response());
+            .is_some_and(|value| value.eq_ignore_ascii_case("XMLHttpRequest"))
+            && headers
+                .get("x-rustchan-download-after-create")
+                .is_some_and(|value| value == "1");
+        if wants_json {
+            let body = serde_json::json!({
+                "filename": filename,
+                "download_url": url,
+                "board": board_short_for_flash,
+            });
+            return Ok((
+                [(header::CONTENT_TYPE, "application/json".to_owned())],
+                body.to_string(),
+            )
+                .into_response());
+        }
+        return Ok(Redirect::to(&url).into_response());
     }
 
     Ok(admin_panel_redirect_anchor_open(

@@ -1181,16 +1181,11 @@ fn commit_upload_finalize_metadata(
         crate::db::delete_pending_fs_op(conn, pending_op_id)?;
         Ok(repaired_post_ids)
     })();
-    match result {
-        Ok(post_ids) => {
-            crate::db::commit_transaction(conn, "Commit upload finalization metadata transaction")?;
-            Ok(post_ids)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(
+        conn,
+        result,
+        "Commit upload finalization metadata transaction",
+    )
 }
 
 /// Promote staged files while borrowing from the pool only for metadata commit.

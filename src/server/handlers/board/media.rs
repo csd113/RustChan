@@ -159,7 +159,7 @@ fn authorize_media(
     // Public/post-password boards and valid unlock cookies already grant
     // viewing. Only a remaining password gate needs a session lookup.
     if !can_view_board(&board, false, access_cookie)
-        && !super::posting::is_admin_session(conn, admin_session_id)
+        && !crate::handlers::admin::has_admin_session(conn, admin_session_id)?
     {
         return Err(AppError::Forbidden("Board access denied".to_owned()));
     }

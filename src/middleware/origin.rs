@@ -5,10 +5,6 @@ use axum::http::{HeaderMap, Uri, header};
 
 /// Why request provenance could not establish the destination origin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the middleware facade exposes this result only within the crate"
-)]
 pub(crate) enum OriginRejection {
     /// No browser provenance establishes the request origin.
     Missing,
@@ -106,10 +102,6 @@ fn validate_origin_headers(headers: &HeaderMap) -> Result<(), OriginRejection> {
 }
 
 /// Compare scheme, host, and effective port using the actual trusted transport.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the shared middleware facade must remain crate-visible"
-)]
 pub(crate) fn check_same_origin(
     headers: &HeaderMap,
     context: SecureCookieContext,

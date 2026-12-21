@@ -154,10 +154,6 @@ impl Default for MaintenanceGate {
 
 #[derive(Clone, Debug)]
 /// Limits concurrent attacker-controlled media parsing and processing.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "this type is intentionally re-exported from the private state module"
-)]
 pub(crate) struct MediaUploadGate {
     /// Single permit held while a public media upload is validated and processed.
     semaphore: Arc<tokio::sync::Semaphore>,
@@ -193,10 +189,6 @@ impl Default for MediaUploadGate {
 
 #[derive(Debug)]
 /// Permit held for the duration of one public media-processing operation.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the inferred guard type crosses the private state-module boundary"
-)]
 pub(crate) struct MediaUploadGuard {
     /// Owned permit released when the guard is dropped.
     _permit: tokio::sync::OwnedSemaphorePermit,

@@ -30,7 +30,7 @@ pub(crate) fn run_std_command_with_timeout(
         .stderr(Stdio::piped())
         .spawn()
         .with_context(spawn_context)?;
-    let mut process_group = ProcessGroupGuard::new(Some(child.id()));
+    let process_group = ProcessGroupGuard::new(Some(child.id()));
     let stdout = child
         .stdout
         .take()
@@ -43,27 +43,38 @@ pub(crate) fn run_std_command_with_timeout(
     let stderr_reader = std::thread::spawn(move || read_pipe(stderr));
     let started = Instant::now();
 
-    loop {
-        if let Some(status) = child.try_wait()? {
-            process_group.terminate_remaining();
-            let stdout_bytes = join_pipe_reader(stdout_reader).with_context(&io_context)?;
-            let stderr_bytes = join_pipe_reader(stderr_reader).with_context(&io_context)?;
-            return Ok(Output {
-                status,
-                stdout: stdout_bytes,
-                stderr: stderr_bytes,
-            });
+    let result = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Ok(status),
+            Ok(None) if started.elapsed() < timeout => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            Ok(None) => {
+                break Err(anyhow::anyhow!(
+                    "{timeout_label} timed out after {}s",
+                    timeout.as_secs()
+                ));
+            }
+            Err(error) => break Err(anyhow::Error::new(error).context("Poll media subprocess")),
         }
-        if started.elapsed() >= timeout {
-            process_group.terminate_remaining();
-            // Kill the direct child as a non-Unix fallback and as protection
-            // against a rare process-group setup race.
-            drop(child.kill());
-            drop(child.wait());
-            anyhow::bail!("{timeout_label} timed out after {}s", timeout.as_secs());
+    };
+    drop(process_group);
+    if result.is_err() {
+        if let Err(error) = child.kill()
+            && child.try_wait()?.is_none()
+        {
+            return Err(error).context("Terminate media subprocess");
         }
-        std::thread::sleep(Duration::from_millis(25));
+        let _status = child.wait().context("Reap media subprocess")?;
     }
+    // Always collect both results, even if one reader failed.
+    let stdout_bytes = join_pipe_reader(stdout_reader);
+    let stderr_bytes = join_pipe_reader(stderr_reader);
+    Ok(Output {
+        status: result?,
+        stdout: stdout_bytes.with_context(&io_context)?,
+        stderr: stderr_bytes.with_context(io_context)?,
+    })
 }
 
 /// Drains one captured child pipe so subprocess output cannot fill its buffer.
@@ -111,7 +122,7 @@ pub(crate) fn panic_message(payload: &(dyn std::any::Any + Send)) -> &str {
 
 /// Owns the process-group cleanup obligation for one spawned command.
 pub(crate) struct ProcessGroupGuard {
-    /// Process-group leader identifier, cleared after cleanup is attempted.
+    /// Process-group leader identifier captured before waiting on the child.
     pid: Option<u32>,
 }
 
@@ -120,76 +131,33 @@ impl ProcessGroupGuard {
     pub(crate) const fn new(pid: Option<u32>) -> Self {
         Self { pid }
     }
-
-    /// Sends a hard termination signal to the group at most once.
-    #[cfg_attr(
-        not(unix),
-        expect(
-            clippy::missing_const_for_fn,
-            reason = "shared cleanup method terminates Unix process groups at runtime"
-        )
-    )]
-    pub(crate) fn terminate_remaining(&mut self) {
-        #[cfg(unix)]
-        {
-            let Some(pid) = self.pid.take() else {
-                return;
-            };
-            if let Err(error) = terminate_process_group(pid) {
-                crate::logging::core_event!(warn, "media::process", pid, error = %error, "failed to terminate media process group");
-            }
-        }
-        #[cfg(not(unix))]
-        let _: Option<u32> = self.pid.take();
-    }
 }
 
 impl Drop for ProcessGroupGuard {
     fn drop(&mut self) {
-        self.terminate_remaining();
-    }
-}
-
-#[cfg(unix)]
-/// Terminates the Unix process group whose leader has `pid`.
-fn terminate_process_group(pid: u32) -> std::io::Result<()> {
-    terminate_process_group_using(pid, std::path::Path::new("/bin/kill"))
-}
-
-#[cfg(unix)]
-/// Uses the external kill program, falling back to the shell only if it is absent.
-fn terminate_process_group_using(pid: u32, kill_program: &std::path::Path) -> std::io::Result<()> {
-    let group = format!("-{pid}");
-    match Command::new(kill_program)
-        // GNU kill requires `--` before a negative process-group identifier;
-        // BSD kill accepts the same portable form.
-        .args(["-KILL", "--", &group])
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-    {
-        Ok(_status) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            // Minimal Unix images can provide only the POSIX shell builtin.
-            // The script is constant; the derived numeric group is a separate
-            // positional argument and is never interpolated into shell code.
-            let _status = Command::new("/bin/sh")
-                // The builtin needs no environment; imported shell functions
-                // or startup hooks must not replace the intended command.
-                .env_clear()
-                .args([
-                    "-c",
-                    "kill -s KILL -- \"$1\"",
-                    "rustchan-process-group",
-                    &group,
-                ])
-                .stdout(Stdio::null())
-                .stderr(Stdio::null())
-                .status()?;
+        #[cfg(unix)]
+        if let Some(pid) = self.pid
+            && let Err(error) = terminate_process_group(pid)
+        {
+            crate::logging::core_event!(warn, "media::process", pid, error = %error, "failed to terminate media process group");
         }
-        Err(error) => return Err(error),
+        #[cfg(not(unix))]
+        let _: Option<u32> = self.pid;
     }
-    // A nonzero result normally means the group already exited between wait
-    // and cleanup. Direct-child termination remains the portable fallback.
-    Ok(())
+}
+
+#[cfg(unix)]
+/// Signal only the isolated group created for this child. An empty group is
+/// normal after a clean exit. Never invoke a second subprocess on the executor.
+fn terminate_process_group(pid: u32) -> std::io::Result<()> {
+    use rustix::process::{Pid, Signal, kill_process_group};
+    let group = i32::try_from(pid)
+        .ok()
+        .filter(|&id| id > 1_i32)
+        .and_then(Pid::from_raw)
+        .ok_or_else(|| std::io::Error::other("invalid media process group"))?;
+    match kill_process_group(group, Signal::KILL) {
+        Ok(()) | Err(rustix::io::Errno::SRCH) => Ok(()),
+        Err(error) => Err(error.into()),
+    }
 }

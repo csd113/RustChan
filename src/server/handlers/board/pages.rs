@@ -78,9 +78,10 @@ pub(in crate::server) async fn index(
                     None
                 }
             };
-            let is_admin = admin_session_for_load
-                .as_deref()
-                .is_some_and(|sid| db::get_session(&conn, sid).ok().flatten().is_some());
+            let is_admin = crate::handlers::admin::has_admin_session(
+                &conn,
+                admin_session_for_load.as_deref(),
+            )?;
             let home_banner = crate::banner::resolve_home_banner(&conn, "/")?;
             let home_banner_html = crate::banner::render_banner_html(
                 &home_banner,

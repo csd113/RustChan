@@ -191,14 +191,14 @@ fn revalidate_posting_policy(
     ip_hash: &str,
     ban_csrf_token: &str,
 ) -> Result<()> {
-    let context = crate::handlers::board::load_board_access_context(
+    let context = crate::handlers::board::require_posting_access(
         conn,
         &prepared.short_name,
         admin_session_id,
         access_cookie,
     )?;
     let current = &context.board;
-    if current.id != prepared.id || !context.can_post {
+    if current.id != prepared.id {
         return Err(AppError::Forbidden(
             "Board posting access changed. Reload the board.".into(),
         ));
@@ -249,13 +249,6 @@ fn revalidate_posting_policy(
         }
     }
     Ok(())
-}
-
-pub(super) fn is_admin_session(
-    conn: &rusqlite::Connection,
-    admin_session_id: Option<&str>,
-) -> bool {
-    admin_session_id.is_some_and(|sid| db::get_session(conn, sid).ok().flatten().is_some())
 }
 
 fn load_word_filters(conn: &rusqlite::Connection) -> Result<Vec<(String, String)>> {
@@ -344,10 +337,6 @@ fn build_new_post(
 }
 
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "post validation and transactional creation share one consistency boundary"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "validation, transactional insertion, attachment updates, and job enqueueing share one boundary"
 )]
@@ -389,8 +378,13 @@ pub(super) fn submit_post(
         ));
     }
     let conn = pool.get()?;
-    let board = db::get_board_by_short(&conn, &board_short)?
-        .ok_or_else(|| AppError::NotFound(format!("Board /{board_short}/ not found")))?;
+    let access = crate::handlers::board::require_posting_access(
+        &conn,
+        &board_short,
+        admin_session_id.as_deref(),
+        access_cookie.as_deref(),
+    )?;
+    let board = access.board;
     let effective_max_image_size = board.max_image_size_bytes();
     let effective_max_video_size = board.max_video_size_bytes();
     let effective_max_audio_size = board.max_audio_size_bytes();
@@ -437,8 +431,7 @@ pub(super) fn submit_post(
         } => None,
     };
 
-    let is_admin = is_admin_session(&conn, admin_session_id.as_deref());
-    if board.post_cooldown_secs > 0 && !is_admin {
+    if board.post_cooldown_secs > 0 && !access.is_admin {
         let elapsed = db::get_seconds_since_last_post(&conn, board.id, &ip_hash)?;
         if let Some(secs) = elapsed {
             let remaining = board.post_cooldown_secs.saturating_sub(secs);
@@ -473,6 +466,7 @@ pub(super) fn submit_post(
         &filters,
     )?;
 
+    let body_len = body_text.len();
     let uploads = process_uploads(
         image_file_data,
         file_data,
@@ -535,7 +529,7 @@ pub(super) fn submit_post(
                 name,
                 tripcode,
                 subject.clone(),
-                body_text.clone(),
+                body_text,
                 body_html,
                 ip_hash.clone(),
                 &uploads,
@@ -582,7 +576,7 @@ pub(super) fn submit_post(
                 &recovered_conn,
                 board.id,
                 subject.as_deref(),
-                &new_post,
+                new_post,
                 &submission_token,
                 poll_insert.as_ref(),
                 db::threads::PostFilesystemCommit::new_with_media_validation(
@@ -626,7 +620,7 @@ pub(super) fn submit_post(
                 name,
                 tripcode,
                 None,
-                body_text.clone(),
+                body_text,
                 body_html,
                 ip_hash.clone(),
                 &uploads,
@@ -674,7 +668,7 @@ pub(super) fn submit_post(
     let redirect_url =
         crate::utils::redirect::thread_post_url(&board.short_name, thread_id, post_id, None);
     finalize_pending_uploads(pool, &upload_dir, &uploads, &redirect_url)?;
-    enqueue_spam_check(job_queue, post_id, &ip_hash, body_text.len());
+    enqueue_spam_check(job_queue, post_id, &ip_hash, body_len);
     if (prune_board_id.is_some() || pending_media_board.is_some())
         && let Err(error) = pool
             .get()

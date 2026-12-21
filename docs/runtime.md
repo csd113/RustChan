@@ -53,7 +53,9 @@ library callers. Explicit targets such as `server` remain unchanged.
 3. Start console sampling and the interactive display when selected. Start
    Tor in the background, then console dispatch. Pre-bind TLS and any
    redirect socket before serving plaintext. HTTP owns route assembly,
-   headers, middleware order, request limits and redirect policy.
+   headers, middleware order, request limits and redirect policy. Each
+   listener owns its cancellation wait. The ACME listener drives renewal
+   only after binding and drops it when the listener exits.
 4. A successful database probe opens ordinary request admission through
    `server::status::ServiceStatus`. The readiness endpoint can run during
    startup and checks database health and cancellation independently.
@@ -62,9 +64,11 @@ library callers. Explicit targets such as `server` remain unchanged.
 5. A signal, console shutdown or listener exit ends supervision. Cancel
    the shared token and drain listeners first (10 seconds plus a 2-second
    allowance). Workers, Tor, background tasks, admitted console operations
-   and the final WAL checkpoint share a 60-second deadline. Skip the
-   checkpoint if admitted blocking console writes cannot drain. The
-   binary then bounds Tokio shutdown at 10 seconds and flushes logs.
+   and the final WAL checkpoint share a 60-second deadline. Check task
+   results and wait for outstanding data access leases, including writes
+   from cancelled requests. Failed drains skip the checkpoint. A busy or
+   timed-out checkpoint reports an error and leaves SQLite WAL recovery
+   available. The binary bounds Tokio shutdown at 10 seconds and flushes logs.
 
 ## Tor task ownership
 

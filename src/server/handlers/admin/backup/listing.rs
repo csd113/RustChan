@@ -282,8 +282,11 @@ pub(in crate::server) fn list_backup_files(dir: &Path, kind: BackupListKind) -> 
     files
 }
 
-pub(super) fn safe_saved_backup_dir_for_delete(path: &Path) -> Result<()> {
-    let backup_root = saved_backup::backups_root_dir();
+pub(super) fn safe_saved_backup_dir_for_delete(
+    backup_root: &Path,
+    path: &Path,
+    kind: BackupListKind,
+) -> Result<()> {
     crate::utils::fs_security::assert_dir_no_symlink(path).map_err(|error| {
         AppError::BadRequest(format!(
             "Saved backup directory {} is unsafe to delete: {error}",
@@ -296,8 +299,8 @@ pub(super) fn safe_saved_backup_dir_for_delete(path: &Path) -> Result<()> {
             backup_root.display()
         ))
     })?;
-    let canonical_path = crate::utils::fs_security::canonical_child_of(&backup_root, path)
-        .map_err(|error| {
+    let canonical_path =
+        crate::utils::fs_security::canonical_child_of(backup_root, path).map_err(|error| {
             AppError::BadRequest(format!(
                 "Saved backup directory {} is outside the backup root: {error}",
                 path.display()
@@ -308,6 +311,25 @@ pub(super) fn safe_saved_backup_dir_for_delete(path: &Path) -> Result<()> {
             "Saved backup directory {} is not a direct child of the backup root.",
             path.display()
         )));
+    }
+    // A direct child may be a legacy ZIP container or an unrelated directory.
+    // Check identity without requiring that every archived payload is intact.
+    let _manifest = crate::utils::fs_security::existing_regular_file_child(
+        path,
+        saved_backup::MANIFEST_FILE_NAME,
+    )?;
+    let metadata_path = crate::utils::fs_security::existing_regular_file_child(
+        path,
+        saved_backup::BACKUP_METADATA_FILE_NAME,
+    )?;
+    let metadata = saved_backup::load_metadata(&metadata_path)?;
+    if metadata.format != saved_backup::BACKUP_V4_FORMAT
+        || path.file_name().and_then(|name| name.to_str()) != Some(&metadata.backup_id)
+        || !metadata_scope_matches(kind, metadata.scope)
+    {
+        return Err(AppError::BadRequest(
+            "Saved backup identity or scope mismatch.".into(),
+        ));
     }
     Ok(())
 }
@@ -337,7 +359,11 @@ pub(super) fn prune_full_backup_dir_to_limit(dir: &Path, keep_limit: usize) -> R
             continue;
         }
         if path.is_dir() {
-            safe_saved_backup_dir_for_delete(&path)?;
+            safe_saved_backup_dir_for_delete(
+                &saved_backup::backups_root_dir(),
+                &path,
+                BackupListKind::Full,
+            )?;
             std::fs::remove_dir_all(&path).map_err(|error| {
                 AppError::Internal(anyhow::anyhow!(
                     "Delete retained saved backup '{}': {error}",

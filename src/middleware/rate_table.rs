@@ -1,10 +1,6 @@
 //! Fixed-window budgets with bounded retention and atomic admission.
 
 /// Bounded fixed-window storage for hashed visitor identities.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the co-located type retains the existing crate-visible middleware facade"
-)]
 #[derive(Debug, Default)]
 pub(crate) struct RateTable {
     /// Serializes only admission and amortized expiration, never application work.

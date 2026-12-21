@@ -20,11 +20,7 @@ const MAX_ANIMATION_PIXELS: u64 = super::MAX_UNTRUSTED_IMAGE_PIXELS * 10;
 const MAX_U24: u32 = 0x00ff_ffff;
 
 /// Reject zero-sized or excessively large decoded canvases before allocation.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "keep codec helpers internal while allowing upload and banner callers"
-)]
-pub(crate) fn validate_dimensions(width: u32, height: u32) -> Result<()> {
+pub(super) fn validate_dimensions(width: u32, height: u32) -> Result<()> {
     ensure!(
         width > 0 && height > 0,
         ImageFailure::Malformed("image has an empty canvas")
@@ -40,11 +36,7 @@ pub(crate) fn validate_dimensions(width: u32, height: u32) -> Result<()> {
 }
 
 /// Decode a still image (or an animation's first composited frame) with limits.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "keep codec helpers internal while allowing upload and banner callers"
-)]
-pub(crate) fn decode_still(input: &Path, budget: &ImageBudget) -> Result<DynamicImage> {
+pub(super) fn decode_still(input: &Path, budget: &ImageBudget) -> Result<DynamicImage> {
     budget.check()?;
     if is_heif(input)? {
         let pixels = super::heif::decode(input)?;

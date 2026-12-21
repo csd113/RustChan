@@ -8,12 +8,12 @@ use crate::handlers::admin::{
     require_same_origin_request,
 };
 use crate::middleware::AppState;
+use anyhow::Context as _;
 use axum::extract::{Multipart, Request};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use axum_extra::extract::cookie::CookieJar;
-use std::io::Seek;
 use std::path::Path;
 use tokio::io::AsyncWriteExt as _;
 
@@ -388,10 +388,6 @@ pub(super) async fn restore_auth_preflight(
 }
 
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "the multipart parser keeps all restore-field limits and duplicate checks at one boundary"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "multipart quotas, duplicate checks, temporary-file writes, and metadata parsing share one boundary"
 )]
@@ -445,6 +441,9 @@ pub(super) async fn stream_restore_upload_to_tempfile(
                 restore_tor_hidden_service_keys = matches!(value.as_str(), "1" | "true" | "on");
             }
             Some("backup_file") => {
+                if temp_file.is_some() {
+                    return Err(AppError::BadRequest("Duplicate restore file field.".into()));
+                }
                 uploaded_filename = field.file_name().map(str::to_owned);
                 uploaded_content_type = field.content_type().map(str::to_owned);
                 tracing::info!(
@@ -456,13 +455,8 @@ pub(super) async fn stream_restore_upload_to_tempfile(
                     "{} received backup file field",
                     kind.title()
                 );
-                let tmp = tempfile::NamedTempFile::new()
-                    .map_err(|error| AppError::Internal(anyhow::anyhow!("Tempfile: {error}")))?;
-                let std_clone = tmp
-                    .as_file()
-                    .try_clone()
-                    .map_err(|error| AppError::Internal(anyhow::anyhow!("Clone fd: {error}")))?;
-                let async_file = tokio::fs::File::from_std(std_clone);
+                let (tmp, async_file) =
+                    crate::handlers::multipart::temporary_upload("rustchan-restore-").await?;
                 let mut writer = tokio::io::BufWriter::new(async_file);
                 let mut field = field;
                 loop {
@@ -488,6 +482,16 @@ pub(super) async fn stream_restore_upload_to_tempfile(
                     .flush()
                     .await
                     .map_err(|error| AppError::Internal(anyhow::anyhow!("Flush: {error}")))?;
+                let stored = writer
+                    .get_ref()
+                    .metadata()
+                    .await
+                    .context("Stat restore upload")?;
+                if stored.len() != uploaded_bytes {
+                    return Err(AppError::Internal(anyhow::anyhow!(
+                        "Incomplete restore upload"
+                    )));
+                }
                 temp_file = Some(tmp);
             }
             _ => {
@@ -559,11 +563,7 @@ pub(super) fn validate_streamed_restore_upload(
         return Err(AppError::Forbidden("CSRF token mismatch.".into()));
     }
 
-    let file_size = upload
-        .temp_file
-        .as_file()
-        .seek(std::io::SeekFrom::End(0))
-        .map_err(|error| AppError::Internal(anyhow::anyhow!("Seek check: {error}")))?;
+    let file_size = upload.uploaded_bytes;
     if file_size == 0 {
         return Err(AppError::BadRequest(
             "Uploaded backup file is empty.".into(),

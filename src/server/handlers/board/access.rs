@@ -9,7 +9,7 @@ use crate::{
     config::CONFIG,
     db,
     error::{AppError, Result},
-    handlers::posting,
+    handlers::admin,
     middleware::{AppState, SecureCookieContext},
     models::Board,
     templates,
@@ -131,13 +131,30 @@ pub(in crate::server::handlers) fn load_board_access_context(
 ) -> Result<BoardAccessContext> {
     let board = db::get_board_by_short(conn, board_short)?
         .ok_or_else(|| AppError::NotFound(format!("Board /{board_short}/ not found")))?;
-    let is_admin = posting::is_admin_session(conn, admin_session_id);
+    let is_admin = admin::has_admin_session(conn, admin_session_id)?;
     Ok(BoardAccessContext {
         can_view: can_view_board(&board, is_admin, access_cookie),
         can_post: can_post_to_board(&board, is_admin, access_cookie),
         board,
         is_admin,
     })
+}
+
+/// Refresh the grant after multipart intake, including before showing a rejected
+/// post alongside board or thread content. The original grant may have expired.
+pub(in crate::server::handlers) fn require_posting_access(
+    conn: &rusqlite::Connection,
+    board_short: &str,
+    admin_session_id: Option<&str>,
+    access_cookie: Option<&str>,
+) -> Result<BoardAccessContext> {
+    let context = load_board_access_context(conn, board_short, admin_session_id, access_cookie)?;
+    if !context.can_post {
+        return Err(AppError::Forbidden(
+            "Board posting access changed. Reload the board.".into(),
+        ));
+    }
+    Ok(context)
 }
 
 pub(in crate::server::handlers) async fn board_access_preflight(
@@ -589,3 +606,7 @@ fn board_access_cookie(cookie_name: String, cookie_value: String, secure: bool) 
     cookie.set_max_age(Duration::days(board_access_cookie_days()));
     cookie
 }
+
+#[cfg(test)]
+#[path = "tests/posting_access.rs"]
+mod tests;

@@ -25,6 +25,11 @@ upload switch. Board settings control whether people can edit or delete their
 own posts; the global signed self-action window defaults to 60 seconds and can
 be set from 1 to 3,600 seconds.
 
+If board access changes or an administrator session expires during an upload,
+RustChan checks current posting permission before accepting the post or
+redisplaying the board with a posting error. If prompted, unlock the board
+again before resubmitting.
+
 For an optional per-board privacy policy, enable **Strict metadata-safe uploads**
 in the board's upload settings. New attachments must be successfully rebuilt as
 WebP; unsupported formats and failed sanitization are rejected. The supported

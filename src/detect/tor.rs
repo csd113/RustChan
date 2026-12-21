@@ -192,21 +192,23 @@ pub(crate) struct TorTask(JoinHandle<JoinSet<()>>);
 
 impl TorTask {
     /// Close any remaining proxies under the server's existing shutdown deadline.
-    pub(crate) async fn finish(mut self, deadline: tokio::time::Instant) {
-        match tokio::time::timeout_at(deadline, &mut self.0).await {
-            Ok(Ok(mut proxies)) => {
-                if tokio::time::timeout_at(deadline, proxies.shutdown())
-                    .await
-                    .is_err()
-                {
-                    tracing::warn!(target: "rustchan::detect", "Tor: proxy shutdown deadline reached");
-                }
+    pub(crate) async fn finish(mut self, deadline: tokio::time::Instant) -> anyhow::Result<()> {
+        let mut proxies = tokio::time::timeout_at(deadline, &mut self.0)
+            .await
+            .map_err(|_elapsed| anyhow::anyhow!("Tor shutdown deadline reached"))?
+            .map_err(|_error| anyhow::anyhow!("Tor supervisor task ended unexpectedly"))?;
+        proxies.abort_all();
+        while let Some(result) = tokio::time::timeout_at(deadline, proxies.join_next())
+            .await
+            .map_err(|_elapsed| anyhow::anyhow!("Tor proxy shutdown deadline reached"))?
+        {
+            if let Err(error) = result
+                && !error.is_cancelled()
+            {
+                tracing::warn!(target: "rustchan::detect", "Tor: proxy task ended unexpectedly during shutdown");
             }
-            Ok(Err(_)) => {
-                tracing::warn!(target: "rustchan::detect", "Tor: supervisor task ended unexpectedly");
-            }
-            Err(_) => tracing::warn!(target: "rustchan::detect", "Tor: shutdown deadline reached"),
         }
+        Ok(())
     }
 }
 
@@ -317,7 +319,6 @@ pub(crate) fn detect_tor(
 
 // Core Arti task
 #[expect(
-    clippy::cognitive_complexity,
     clippy::too_many_lines,
     reason = "the Tor bootstrap and onion-service lifecycle is a single fail-closed state machine"
 )]

@@ -192,18 +192,10 @@ fn finalize_thread_prune_cleanup(
 }
 
 /// Maximum boards inspected by one startup or periodic retention pass.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private owner preserves crate-visible workers re-exports without widening the API"
-)]
 pub(crate) const THREAD_PRUNE_RECONCILE_BATCH: usize = 128;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 /// Summary of one bounded board-retention reconciliation page.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private owner preserves crate-visible workers re-exports without widening the API"
-)]
 pub(crate) struct ThreadPruneReconciliation {
     /// Boards whose current retention state was inspected.
     pub scanned: usize,
@@ -224,10 +216,6 @@ pub(crate) struct ThreadPruneReconciliation {
 /// # Errors
 /// Returns an error only when the database connection or page query itself
 /// cannot be completed.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private owner preserves crate-visible workers re-exports without widening the API"
-)]
 pub(crate) fn reconcile_thread_prune_intents(
     pool: &DbPool,
     after_board_id: i64,
@@ -344,10 +332,6 @@ pub(crate) fn reconcile_thread_prune_intents(
 ///
 /// # Errors
 /// Returns an error if the legacy job page cannot be queried.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private owner preserves crate-visible workers re-exports without widening the API"
-)]
 pub(crate) fn normalize_legacy_thread_prune_jobs(pool: &DbPool, limit: usize) -> Result<()> {
     let conn = pool
         .get()

@@ -11,11 +11,10 @@ use crate::{
     db,
     error::{AppError, Result},
     middleware::AppState,
-    utils::crypto::new_session_id,
 };
 use axum::{
     extract::{Form, Query, State},
-    http::{HeaderMap, header},
+    http::HeaderMap,
     response::{IntoResponse as _, Redirect, Response},
 };
 use axum_extra::extract::cookie::CookieJar;
@@ -24,8 +23,6 @@ use serde::Deserialize;
 use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
-use std::time::Duration;
-use tokio_util::io::ReaderStream;
 
 use super::{SESSION_COOKIE, check_admin_csrf_jar, require_admin_session_sid};
 
@@ -81,7 +78,6 @@ where
     Ok(super::settings::checkbox_is_on(value.as_deref()))
 }
 
-use downloads::write_temp_board_download_token;
 use listing::latest_board_backup_reference;
 pub(in crate::server) use listing::latest_verified_full_backup_modified_time;
 use restore_archive::{parse_board_backup_manifest_from_zip, prepare_saved_board_restore_archive};
@@ -110,9 +106,9 @@ pub(in crate::server) async fn admin_backup(
     let global_banner_dir = banner::backup_source_dir();
     let progress = std::sync::Arc::clone(&state.backup_progress);
 
-    let (tmp_path, filename, file_size) = crate::middleware::data_access::spawn_blocking({
+    crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
-        move || -> Result<(PathBuf, String, u64)> {
+        move || -> Result<Response> {
             let _operation_guard = maintenance_guard;
             let conn = pool.get()?;
             require_admin_session_sid(&conn, session_id.as_deref()).map(|_completed_value| ())?;
@@ -123,7 +119,7 @@ pub(in crate::server) async fn admin_backup(
 
             let tmp_id = uuid::Uuid::new_v4().simple().to_string();
             let temp_paths = restore_full::prepare_full_restore_temp_paths(&tmp_id)?;
-            let _db_cleanup = recovery_files::FullRestoreTempCleanupGuard::new(&temp_paths);
+            let db_cleanup = recovery_files::FullRestoreTempCleanupGuard::new(&temp_paths);
             let temp_db = temp_paths.temp_db;
             let temp_db_str = temp_db
                 .to_str()
@@ -203,7 +199,7 @@ pub(in crate::server) async fn admin_backup(
                 let copied = std::io::copy(&mut db_src, &mut zip)
                     .map_err(|e| AppError::Internal(anyhow::anyhow!("Stream DB to zip: {e}")))?;
                 drop(db_src);
-                drop(std::fs::remove_file(&temp_db));
+                drop(db_cleanup);
                 let _files_before_snapshot = progress.files_done.fetch_add(1, Ordering::Relaxed);
                 let _bytes_before_snapshot =
                     progress.bytes_done.fetch_add(copied, Ordering::Relaxed);
@@ -247,65 +243,21 @@ pub(in crate::server) async fn admin_backup(
                 Ok(())
             })();
 
-            if let Err(error) = build_result {
-                drop(std::fs::remove_file(&temp_db));
-                return Err(error);
-            }
-
-            if let Err(error) = safety::verify_full_backup_zip(zip_tmp.path()) {
-                drop(std::fs::remove_file(&temp_db));
-                return Err(error);
-            }
-
-            let file_size = zip_tmp
-                .as_file()
-                .metadata()
-                .map_or(0, |metadata| metadata.len());
-
-            // Persist the temp file (prevents auto-delete on drop).
-            // We delete it manually in the background after serving.
-            let (_, tmp_path_obj) = zip_tmp.into_parts();
-            let final_path = tmp_path_obj
-                .keep()
-                .map_err(|e| AppError::Internal(anyhow::anyhow!("Persist temp zip: {e}")))?;
+            build_result?;
+            let _verified_manifest = safety::verify_full_backup_zip(zip_tmp.path())?;
 
             let ts = local_backup_timestamp_label();
             let fname = format!("rustchan-backup-{ts}.zip");
-            tracing::info!(target: "admin", bytes = file_size, "Full backup downloaded");
+            let response = downloads::temporary_zip_response(zip_tmp, &fname)?;
             progress
                 .phase
                 .store(crate::middleware::backup_phase::DONE, Ordering::Relaxed);
             log_backup_phase(crate::middleware::backup_phase::DONE);
-            Ok((final_path, fname, file_size))
+            Ok(response)
         }
     })
     .await
-    .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))??;
-
-    // MEM-FIX: Stream the zip file from disk in chunks — never load it all into heap.
-    let file = tokio::fs::File::open(&tmp_path)
-        .await
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Open backup for streaming: {e}")))?;
-    let stream = ReaderStream::new(file);
-    let body = axum::body::Body::from_stream(stream);
-
-    // Schedule temp-file cleanup after a generous window so even slow clients finish.
-    let cleanup_path = tmp_path;
-    drop(crate::middleware::data_access::spawn(async move {
-        tokio::time::sleep(Duration::from_mins(10)).await;
-        drop(tokio::fs::remove_file(cleanup_path).await);
-    }));
-
-    let disposition = format!("attachment; filename=\"{filename}\"");
-    Ok((
-        [
-            (header::CONTENT_TYPE, "application/zip".to_owned()),
-            (header::CONTENT_DISPOSITION, disposition),
-            (header::CONTENT_LENGTH, file_size.to_string()),
-        ],
-        body,
-    )
-        .into_response())
+    .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))?
 }
 
 /// Count regular files (not directories) under `dir` recursively.
@@ -533,57 +485,43 @@ pub(in crate::server) async fn board_backup(
         return Err(AppError::BadRequest("Invalid board name.".into()));
     }
 
-    let filename = crate::middleware::data_access::spawn_blocking({
+    crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
-        let safe_board = safe_board.clone();
-        move || -> Result<String> {
+        move || -> Result<Response> {
             let conn = pool.get()?;
             require_admin_session_sid(&conn, session_id.as_deref()).map(|_completed_value| ())?;
-            conn.query_row(
-                "SELECT 1 FROM boards WHERE short_name = ?1",
+            if !conn.query_row(
+                "SELECT EXISTS(SELECT 1 FROM boards WHERE short_name = ?1)",
                 params![safe_board],
-                |_| Ok(()),
-            )
-            .map_err(|_error| AppError::NotFound(format!("Board '{safe_board}' not found")))?;
+                |row| row.get::<_, bool>(0),
+            )? {
+                return Err(AppError::NotFound(format!(
+                    "Board '{safe_board}' not found"
+                )));
+            }
 
-            latest_board_backup_reference(&safe_board).ok_or_else(|| {
-                AppError::NotFound(format!(
-                    "No saved backup found for /{safe_board}/. Create one from the admin panel first."
-                ))
-            })
+            drop(conn);
+            prepare_board_download(&safe_board)
         }
     })
     .await
-    .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))??;
+    .map_err(|e| AppError::Internal(anyhow::anyhow!(e)))?
+}
 
+/// Verify and materialize a saved board archive on the blocking pool.
+fn prepare_board_download(safe_board: &str) -> Result<Response> {
+    let filename = latest_board_backup_reference(safe_board).ok_or_else(|| {
+        AppError::NotFound(format!(
+            "No saved backup found for /{safe_board}/. Create one from the admin panel first."
+        ))
+    })?;
     let saved_root = crate::config::backups_dir().join(&filename);
     if saved_root.is_dir() {
         let (temp_zip, temp_name, _budget) =
-            prepare_saved_board_restore_archive(&saved_root, Some(&safe_board))?;
-        let mut temp_zip_guard = restore_archive::TempZipCleanupGuard::new(temp_zip.clone());
-        let download_token = new_session_id();
-        write_temp_board_download_token(&temp_name, &download_token)?;
-        let download_dir = temp_board_download_dir();
-        crate::config::ensure_private_dir(&download_dir).map_err(|error| {
-            AppError::Internal(anyhow::anyhow!(
-                "Create temp board download dir {}: {error}",
-                download_dir.display()
-            ))
-        })?;
-        let final_path = download_dir.join(&temp_name);
-        std::fs::rename(&temp_zip, &final_path).map_err(|error| {
-            AppError::Internal(anyhow::anyhow!(
-                "Move temp board backup {}: {error}",
-                final_path.display()
-            ))
-        })?;
-        crate::config::restrict_private_file_permissions(&final_path).map_err(|error| {
-            AppError::Internal(anyhow::anyhow!(
-                "Set private permissions on {}: {error}",
-                final_path.display()
-            ))
-        })?;
-        temp_zip_guard.disarm();
+            prepare_saved_board_restore_archive(&saved_root, Some(safe_board))?;
+        let mut temp_guard = restore_archive::TempZipCleanupGuard::new(temp_zip.clone());
+        let download_token = downloads::publish_board_download(&temp_zip, &temp_name)?;
+        temp_guard.disarm();
         return Ok(Redirect::to(&format!(
             "/admin/backup/download/temp-board/{temp_name}?cleanup=1&token={download_token}"
         ))

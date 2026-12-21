@@ -68,18 +68,55 @@ pub use themes::*;
 pub use threads::*;
 pub use user_thread_prefs::*;
 
+/// Exercise handler queries with the real schema and no instance data.
+#[cfg(test)]
+pub(crate) fn test_connection() -> Result<rusqlite::Connection> {
+    let conn = rusqlite::Connection::open_in_memory()?;
+    schema::install_or_migrate_schema(&conn)?;
+    Ok(conn)
+}
+
 /// Commit a transaction opened with an explicit `BEGIN IMMEDIATE`.
 ///
 /// A failed `COMMIT` can leave the transaction active on a pooled connection.
 /// Rolling back before returning the error keeps the next pool borrower from
 /// inheriting an open transaction or a stale write lock.
 pub(crate) fn commit_transaction(conn: &rusqlite::Connection, context: &'static str) -> Result<()> {
-    if let Err(error) = conn.execute_batch("COMMIT") {
-        drop(conn.execute_batch("ROLLBACK"));
-        return Err(error).context(context);
-    }
-    Ok(())
+    finish_transaction(conn, Ok(()), context)
 }
+
+/// Finish an explicit transaction without losing application error types.
+/// Some SQLite failures already roll back the transaction. Only issue a
+/// second statement if the connection is still outside autocommit.
+pub(crate) fn finish_transaction<T, E>(
+    conn: &rusqlite::Connection,
+    result: std::result::Result<T, E>,
+    context: &'static str,
+) -> std::result::Result<T, E>
+where
+    E: From<anyhow::Error> + Into<anyhow::Error>,
+{
+    let result = result.and_then(|value| {
+        conn.execute_batch("COMMIT").context(context)?;
+        Ok(value)
+    });
+    result.map_err(|error| {
+        if !conn.is_autocommit()
+            && let Err(rollback) = conn.execute_batch("ROLLBACK")
+        {
+            tracing::error!(target: "db", %rollback, context, "Transaction rollback failed");
+            return error
+                .into()
+                .context(format!("Rollback failed: {rollback}"))
+                .into();
+        }
+        error
+    })
+}
+
+#[cfg(test)]
+#[path = "tests/transactions.rs"]
+mod tests;
 
 /// Cheap readiness probe for public health endpoints.
 ///

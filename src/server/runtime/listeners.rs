@@ -195,7 +195,7 @@ async fn start_https(
         }
 
         #[cfg(feature = "tls-acme")]
-        Some(crate::tls::Acceptor::Acme(acme_acceptor, server_cfg)) => {
+        Some(crate::tls::Acceptor::Acme(acme_acceptor, server_cfg, renewal)) => {
             let https_tcp = tokio::net::TcpListener::bind(https_addr)
                 .await
                 .map_err(|e| {
@@ -210,12 +210,13 @@ async fn start_https(
             );
 
             let _task_abort_handle = listener_tasks.spawn(async move {
-                (
-                    "HTTPS/ACME",
-                    run_https_acme(https_tcp, acme_acceptor, server_cfg, app_tls, cancel_tls)
-                        .await
-                        .map_err(anyhow::Error::from),
-                )
+                let serve =
+                    run_https_acme(https_tcp, acme_acceptor, server_cfg, app_tls, cancel_tls);
+                let result = tokio::select! {
+                    result = serve => result.map_err(anyhow::Error::from),
+                    () = renewal => Err(anyhow::anyhow!("ACME renewal stopped unexpectedly")),
+                };
+                ("HTTPS/ACME", result)
             });
         }
 
@@ -269,8 +270,8 @@ pub(super) async fn next_listener_exit(
 pub(super) async fn finish_listener_tasks(
     listeners: &mut JoinSet<ListenerTaskResult>,
 ) -> anyhow::Result<()> {
+    let mut first_error = None;
     let drain = async {
-        let mut first_error = None;
         loop {
             let next_result = listeners.join_next().await;
             let Some(result) = next_result else {
@@ -287,23 +288,39 @@ pub(super) async fn finish_listener_tasks(
                 first_error = result.err();
             }
         }
-        first_error.map_or(Ok(()), Err)
     };
 
-    if let Ok(result) = tokio::time::timeout(
+    if tokio::time::timeout(
         crate::restart::HTTP_DRAIN.saturating_add(Duration::from_secs(2)),
         drain,
     )
     .await
+    .is_err()
     {
-        return result;
+        tracing::warn!(
+            target: "server",
+            "Forcing disconnect of active listener clients during shutdown"
+        );
+        listeners.shutdown().await;
     }
-    tracing::warn!(
-        target: "server",
-        "Forcing disconnect of active listener clients during shutdown"
-    );
-    listeners.shutdown().await;
-    Ok(())
+    first_error.map_or(Ok(()), Err)
+}
+
+/// Drive shutdown in the listener task so a failed server cannot leave behind
+/// an independent task waiting for cancellation.
+async fn serve_until_cancelled(
+    handle: axum_server::Handle<SocketAddr>,
+    cancel: CancellationToken,
+    serve: impl Future<Output = std::io::Result<()>> + Send,
+) -> std::io::Result<()> {
+    tokio::pin!(serve);
+    tokio::select! {
+        result = &mut serve => result,
+        () = cancel.cancelled() => {
+            handle.graceful_shutdown(Some(crate::restart::HTTP_DRAIN));
+            serve.await
+        }
+    }
 }
 
 /// Serve a pre-bound plaintext listener until cancellation.
@@ -313,19 +330,13 @@ async fn run_plain_http(
     cancel: CancellationToken,
 ) -> std::io::Result<()> {
     let handle = axum_server::Handle::new();
-    let shutdown_handle = handle.clone();
-    drop(tokio::spawn(async move {
-        cancel.cancelled().await;
-        shutdown_handle.graceful_shutdown(Some(crate::restart::HTTP_DRAIN));
-    }));
-
     let std_listener = listener.into_std()?;
     let mut server = axum_server::from_tcp(std_listener)?.map(connections::BoundedAcceptor::new);
     configure_http_limits(server.http_builder());
-    server
-        .handle(handle)
-        .serve(app.into_make_service_with_connect_info::<SocketAddr>())
-        .await
+    let serve = server
+        .handle(handle.clone())
+        .serve(app.into_make_service_with_connect_info::<SocketAddr>());
+    serve_until_cancelled(handle, cancel, serve).await
 }
 
 // HTTPS listener (static path: self-signed or manual PEM)
@@ -351,15 +362,6 @@ async fn run_https_static(
     cancel: CancellationToken,
 ) -> std::io::Result<()> {
     let handle = axum_server::Handle::new();
-    let handle_clone = handle.clone();
-
-    // Wire graceful shutdown to the same CancellationToken that controls
-    // background workers and the HTTP listener.
-    drop(tokio::spawn(async move {
-        cancel.cancelled().await;
-        handle_clone.graceful_shutdown(Some(crate::restart::HTTP_DRAIN));
-    }));
-
     // Convert tokio TcpListener → std TcpListener for axum_server::from_tcp_rustls.
     // set_nonblocking(true) is required — axum-server expects a non-blocking socket.
     let std_listener = listener.into_std()?;
@@ -367,10 +369,10 @@ async fn run_https_static(
         .map(connections::BoundedAcceptor::new);
     configure_http_limits(server.http_builder());
 
-    server
-        .handle(handle)
-        .serve(app.into_make_service_with_connect_info::<SocketAddr>())
-        .await
+    let serve = server
+        .handle(handle.clone())
+        .serve(app.into_make_service_with_connect_info::<SocketAddr>());
+    serve_until_cancelled(handle, cancel, serve).await
 }
 
 /// Keep failed connection diagnostics separate from the listener admission loop.

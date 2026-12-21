@@ -299,19 +299,7 @@ pub fn persist_media_job(
         })
     })();
 
-    match result {
-        Ok(schedule) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Failed to commit atomic media-job creation");
-            }
-            Ok(schedule)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit atomic media-job creation")
 }
 
 /// Record an explicit capacity failure without creating a pending marker.
@@ -362,16 +350,7 @@ pub fn reject_media_job_at_capacity(
         .map(|_affected_rows| ())?;
         Ok(None)
     })();
-    match result {
-        Ok(active) => {
-            super::commit_transaction(conn, "Failed to commit media capacity rejection")?;
-            Ok(active)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit media capacity rejection")
 }
 
 /// Return the canonical policy-free payload for a board prune evaluation.
@@ -493,19 +472,11 @@ pub fn persist_thread_prune_intent(
 ) -> Result<ThreadPruneSchedule> {
     conn.execute_batch("BEGIN IMMEDIATE")
         .context("Failed to begin board prune intent transaction")?;
-    match persist_thread_prune_intent_in_tx(conn, board_id) {
-        Ok(schedule) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Failed to commit board prune intent");
-            }
-            Ok(schedule)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(
+        conn,
+        persist_thread_prune_intent_in_tx(conn, board_id),
+        "Failed to commit board prune intent",
+    )
 }
 
 /// Atomically claim the highest-priority pending job that has not exhausted
@@ -810,19 +781,7 @@ pub fn recover_interrupted_background_jobs(
         })
     })();
 
-    match result {
-        Ok(recovery) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Failed to commit interrupted-job recovery");
-            }
-            Ok(recovery)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit interrupted-job recovery")
 }
 
 /// Persisted fields required to classify an interrupted background job.

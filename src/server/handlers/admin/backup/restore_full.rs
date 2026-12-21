@@ -179,10 +179,6 @@ fn restored_session_expiry(now: i64, duration: i64) -> Result<i64> {
 }
 
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "full restore validation, replacement, and rollback remain one fail-closed operation"
-)]
-#[expect(
     clippy::too_many_arguments,
     clippy::too_many_lines,
     reason = "full restore inputs and ordered rollback phases must remain visible at one trust boundary"

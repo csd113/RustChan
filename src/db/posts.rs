@@ -522,16 +522,7 @@ pub fn delete_post(
     let result: crate::error::Result<crate::db::DeletePathsResult> =
         delete_post_reply_in_tx(conn, post_id);
 
-    match result {
-        Ok(safe) => {
-            super::commit_transaction(conn, "Failed to commit delete_post transaction")?;
-            Ok(safe)
-        }
-        Err(e) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(e)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit delete_post transaction")
 }
 
 /// Delete a non-opening post inside the caller's transaction.
@@ -755,16 +746,11 @@ pub(crate) fn self_delete_post_with_validation(
             Ok((SelfDeleteOutcome::DeletedReply, Some(deleted)))
         })();
 
-    match result {
-        Ok(outcome) => {
-            super::commit_transaction(conn, "Failed to commit self_delete_post transaction")?;
-            Ok(outcome)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(
+        conn,
+        result,
+        "Failed to commit self_delete_post transaction",
+    )
 }
 
 /// Edit a post's body, verified against the deletion token and a per-board edit window.
@@ -866,16 +852,7 @@ pub(crate) fn edit_post_with_validation(
         Ok(conn.changes() > 0)
     })();
 
-    match result {
-        Ok(updated) => {
-            super::commit_transaction(conn, "Failed to commit edit_post transaction")?;
-            Ok(updated)
-        }
-        Err(e) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(e)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit edit_post transaction")
 }
 
 /// Constant-time byte slice comparison to prevent timing side-channel attacks.

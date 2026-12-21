@@ -1,0 +1,12 @@
+# A suspended request must not occupy a SQLite pool slot or keep a transaction
+# open. Finish database work inside the blocking task before returning to Tokio.
+await-holding-invalid-types = [
+    "r2d2::PooledConnection",
+    "rusqlite::Transaction",
+    "rusqlite::Savepoint",
+    # DashMap references keep the shard locked until they are dropped.
+    "dashmap::mapref::one::Ref",
+    "dashmap::mapref::one::RefMut",
+    "dashmap::mapref::multiple::RefMulti",
+    "dashmap::mapref::multiple::RefMutMulti",
+]

@@ -80,6 +80,14 @@ jobs to finish; if they cannot drain, the operation fails without changing live
 data. Archive uploads arrive before this phase. Authenticated backup progress
 remains available, and a disconnected browser does not release active blocking work.
 
+Download links for temporary board exports work once. If a download stops
+early, request a new link. A full ZIP download releases its temporary file
+when the stream closes. Upload one archive per restore request.
+
+Deleting a saved backup checks its identifier and scope. A missing archive
+or a directory that does not match the selected backup produces an error.
+Legacy ZIP files remain available through the corresponding full or board list.
+
 Local archive uploads allow at most **8 GiB uploaded and 8 GiB extracted**.
 Transfer conversion shares the extraction budget, and legacy ZIP downloads must
 fit the restore budget. Board exports have a 64 MiB JSON manifest limit; larger

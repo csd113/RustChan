@@ -280,10 +280,6 @@ pub(in crate::server) async fn view_thread(
     clippy::too_many_lines,
     reason = "access checks, multipart validation, transactional reply creation, and cookies form one request"
 )]
-#[expect(
-    clippy::significant_drop_tightening,
-    reason = "the media permit intentionally moves from the parsed form into non-cancellable blocking submission work"
-)]
 pub(in crate::server) async fn post_reply(
     State(state): State<AppState>,
     Path((board_short, thread_id)): Path<(String, i64)>,
@@ -320,7 +316,24 @@ pub(in crate::server) async fn post_reply(
 
     let csrf_cookie = jar.get("csrf_token").map(|c| c.value().to_owned());
     let mut parse_draft = crate::templates::forms::PostFormState::default();
-    let parsed_form = tokio::time::timeout(
+    let PostFormData {
+        media_upload_guard,
+        csrf_verified,
+        submission_token,
+        name,
+        subject: _,
+        body,
+        deletion_token,
+        file,
+        audio_file,
+        image_file,
+        poll_question: _,
+        poll_options: _,
+        poll_duration_secs: _,
+        sage,
+        captcha_id,
+        captcha_answer,
+    } = match tokio::time::timeout(
         crate::handlers::PUBLIC_UPLOAD_TIMEOUT,
         parse_post_multipart(
             multipart,
@@ -337,8 +350,8 @@ pub(in crate::server) async fn post_reply(
     )
     .await
     .map_err(|_error| AppError::BadRequest("Upload timed out. Please try again.".into()))
-    .and_then(std::convert::identity);
-    let form = match parsed_form {
+    .and_then(std::convert::identity)
+    {
         Ok(form) => form,
         Err(error) => {
             if xhr_request {
@@ -356,7 +369,7 @@ pub(in crate::server) async fn post_reply(
     parse_draft.poll = None;
     let post_form_state = parse_draft;
 
-    if !form.csrf_verified {
+    if !csrf_verified {
         let error = AppError::Forbidden("CSRF token mismatch. Reload the posting page for a fresh form after copying your draft.".into());
         if xhr_request {
             return crate::handlers::board::xhr_post_error_response(error);
@@ -379,24 +392,6 @@ pub(in crate::server) async fn post_reply(
 
     let identity_key = crate::handlers::board::identity_key(&client_ip, &jar);
     let identity_key_err = identity_key.clone();
-    let PostFormData {
-        media_upload_guard,
-        csrf_verified: _,
-        submission_token,
-        name,
-        subject: _,
-        body,
-        deletion_token,
-        file,
-        audio_file,
-        image_file,
-        poll_question: _,
-        poll_options: _,
-        poll_duration_secs: _,
-        sage,
-        captcha_id,
-        captcha_answer,
-    } = form;
     let result = crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
         let job_queue = std::sync::Arc::clone(&state.job_queue);
@@ -459,22 +454,26 @@ pub(in crate::server) async fn post_reply(
             }
             let db_pool = state.db.clone();
             let current_theme = crate::handlers::board::current_theme_from_jar(&jar);
+            let access_cookie_err =
+                crate::handlers::board::board_access_cookie_from_jar(&jar, &board_short_err);
             let html = crate::middleware::data_access::spawn_blocking(move || -> Result<String> {
                 let conn = db_pool.get()?;
-                // Error re-render only: resolve the board for this request.
-                let board = db::get_board_by_short(&conn, &board_short_err)?.ok_or_else(|| {
-                    AppError::NotFound(format!("Board /{board_short_err}/ not found"))
-                })?;
-                let is_admin = posting::is_admin_session(&conn, admin_session_err.as_deref());
+                let access = crate::handlers::board::require_posting_access(
+                    &conn,
+                    &board_short_err,
+                    admin_session_err.as_deref(),
+                    access_cookie_err.as_deref(),
+                )?;
                 let page_data = render::load_thread_page_data(
                     &conn,
-                    board,
+                    access.board,
                     thread_id,
                     &identity_key_err,
                     &CONFIG.cookie_secret,
-                    is_admin,
+                    access.is_admin,
                     &ThreadPageQuery::default(),
                 )?;
+                drop(conn);
                 let admin_csrf_for_error = if page_data.is_admin {
                     admin_session_err.as_deref().map(|session_id| {
                         crate::utils::crypto::make_scoped_csrf_form_token(
@@ -498,7 +497,7 @@ pub(in crate::server) async fn post_reply(
                     reply_prefill: Some(&post_form_state),
                     edit_overlay_state: None,
                     current_theme: current_theme.as_deref(),
-                    can_post: true,
+                    can_post: access.can_post,
                     user_preferences,
                 }))
             })

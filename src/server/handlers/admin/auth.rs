@@ -193,9 +193,7 @@ pub(in crate::server) async fn admin_index(
         let pool = state.db.clone();
         move || -> Result<(bool, Vec<crate::models::Board>)> {
             let conn = pool.get()?;
-            let logged_in = session_id
-                .as_deref()
-                .is_some_and(|sid| db::get_session(&conn, sid).ok().flatten().is_some());
+            let logged_in = super::has_admin_session(&conn, session_id.as_deref())?;
             let boards = db::get_all_boards(&conn)?;
             Ok((logged_in, boards))
         }
@@ -230,10 +228,6 @@ pub(in crate::server) struct LoginForm {
     csrf: Option<String>,
 }
 
-#[expect(
-    clippy::cognitive_complexity,
-    reason = "the authentication, lockout, and session issuance branches share one security boundary"
-)]
 #[expect(
     clippy::too_many_lines,
     reason = "authentication, lockout accounting, and session issuance form one security boundary"

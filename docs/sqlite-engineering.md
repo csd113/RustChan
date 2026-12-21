@@ -50,6 +50,11 @@ second; the first usable startup connection gets a separate 30-second deadline.
 Spare connections fill asynchronously. Pool exhaustion and contention produce
 retryable busy responses rather than unlimited waits.
 
+Posting, deletion, moderation and media work share the explicit transaction
+completion helper in [the database module](../src/db/mod.rs). After a write
+or commit error it checks SQLite's autocommit state, rolls back any open
+transaction and reports rollback failures alongside the original error.
+
 ## Schema and queries
 
 [`src/db/schema.rs`](../src/db/schema.rs) defines tables, indexes, constraints,

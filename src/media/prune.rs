@@ -524,19 +524,7 @@ fn persist_prune_intent(
     conn.execute_batch("BEGIN IMMEDIATE")
         .context("Begin original-prune intent transaction failed")?;
     let result = persist_prune_intent_in_tx(conn, candidate);
-    match result {
-        Ok(intent) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Commit original-prune intent failed");
-            }
-            Ok(intent)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(conn, result, "Commit original-prune intent failed")
 }
 
 /// Validate and write one original-prune transition inside an open transaction.
@@ -632,19 +620,7 @@ pub fn finalize_original_prune_payload(
     conn.execute_batch("BEGIN IMMEDIATE")
         .context("Begin original-prune replay transaction failed")?;
     let result = finalize_original_prune_payload_in_tx(conn, upload_dir, pending_op_id, payload);
-    match result {
-        Ok(report) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Commit original-prune replay failed");
-            }
-            Ok(report)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(conn, result, "Commit original-prune replay failed")
 }
 
 /// Reject malformed, duplicate, cross-root, or thumbnail prune payload paths.

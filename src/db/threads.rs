@@ -427,7 +427,7 @@ pub fn create_thread_with_optional_poll(
         conn,
         board_id,
         subject,
-        post,
+        post.clone(),
         submission_token,
         poll,
         PostFilesystemCommit::new(pending_fs_op, &[], false),
@@ -450,7 +450,7 @@ pub(crate) fn create_thread_submission(
     conn: &rusqlite::Connection,
     board_id: i64,
     subject: Option<&str>,
-    post: &super::NewPost,
+    post: super::NewPost,
     submission_token: &str,
     poll: Option<&PollInsert<'_>>,
     filesystem: PostFilesystemCommit<'_, impl FnOnce(&rusqlite::Connection) -> Result<()>>,
@@ -483,7 +483,7 @@ pub(crate) fn create_thread_submission(
         let post_with_thread = super::NewPost {
             thread_id,
             is_op: true,
-            ..post.clone()
+            ..post
         };
         let post_id = super::posts::create_post_inner(conn, &post_with_thread)?;
         let poll_id = poll
@@ -501,7 +501,7 @@ pub(crate) fn create_thread_submission(
         if let Some(op) = filesystem.pending_fs_op {
             super::insert_pending_fs_op(conn, op)?;
         }
-        if let Some(ip_hash) = post.ip_hash.as_deref() {
+        if let Some(ip_hash) = post_with_thread.ip_hash.as_deref() {
             super::posts::record_post_submission(
                 conn,
                 submission_token,
@@ -530,19 +530,11 @@ pub(crate) fn create_thread_submission(
         ))
     })();
 
-    match result {
-        Ok(ids) => {
-            super::commit_transaction(
-                conn,
-                "Failed to commit create_thread_with_optional_poll transaction",
-            )?;
-            Ok(ids)
-        }
-        Err(e) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(e)
-        }
-    }
+    super::finish_transaction(
+        conn,
+        result,
+        "Failed to commit create_thread_with_optional_poll transaction",
+    )
 }
 
 // Thread mutation
@@ -649,19 +641,11 @@ pub(crate) fn create_reply_submission(
         Ok(PostCreationOutcome::Created(post_id, created_at))
     })();
 
-    match result {
-        Ok(outcome) => {
-            super::commit_transaction(
-                conn,
-                "Failed to commit create_reply_with_thread_update transaction",
-            )?;
-            Ok(outcome)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    super::finish_transaction(
+        conn,
+        result,
+        "Failed to commit create_reply_with_thread_update transaction",
+    )
 }
 
 /// Authoritative current parent-state check, performed under the posting write lock.
@@ -834,16 +818,7 @@ pub fn delete_thread(
     let result: crate::error::Result<crate::db::DeletePathsResult> =
         delete_thread_in_tx(conn, thread_id);
 
-    match result {
-        Ok(safe) => {
-            super::commit_transaction(conn, "Failed to commit delete_thread transaction")?;
-            Ok(safe)
-        }
-        Err(e) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(e)
-        }
-    }
+    super::finish_transaction(conn, result, "Failed to commit delete_thread transaction")
 }
 
 // Archive / prune

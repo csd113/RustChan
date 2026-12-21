@@ -8,10 +8,6 @@ use rusqlite::OptionalExtension as _;
 use tracing::{debug, warn};
 
 /// Maximum media jobs and pending posts inspected by one reconciliation pass.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "the private owner preserves the crate-visible workers facade without widening the API"
-)]
 pub(crate) const MEDIA_RECONCILE_BATCH: usize = 128;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -57,7 +53,6 @@ fn deterministic_waveform_output_path(source: &str, board: &str) -> Option<Strin
 /// # Errors
 /// Returns an error if the immediate transaction or bounded queries fail.
 #[expect(
-    clippy::cognitive_complexity,
     clippy::too_many_lines,
     reason = "the bounded legacy-state matrix is intentionally explicit"
 )]
@@ -370,17 +365,5 @@ pub(crate) fn reconcile_media_job_states(
         Ok(report)
     })();
 
-    match result {
-        Ok(report) => {
-            if let Err(error) = conn.execute_batch("COMMIT") {
-                drop(conn.execute_batch("ROLLBACK"));
-                return Err(error).context("Commit media reconciliation failed");
-            }
-            Ok(report)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(&conn, result, "Commit media reconciliation failed")
 }

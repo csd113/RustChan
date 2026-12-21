@@ -680,16 +680,7 @@ fn collect_reference_model(
     conn.execute_batch("BEGIN")
         .context("begin managed-media reference snapshot")?;
     let result = collect_reference_model_in_transaction(conn, upload_root, row_limit);
-    match result {
-        Ok(model) => {
-            crate::db::commit_transaction(conn, "commit managed-media reference snapshot")?;
-            Ok(model)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(conn, result, "commit managed-media reference snapshot")
 }
 
 fn collect_reference_model_in_transaction(
@@ -2203,16 +2194,11 @@ const fn record_repair_conflict(report: &mut AuditReport) {
 fn immediate<T>(conn: &rusqlite::Connection, operation: impl FnOnce() -> Result<T>) -> Result<T> {
     conn.execute_batch("BEGIN IMMEDIATE")
         .context("begin media reconciliation repair transaction")?;
-    match operation() {
-        Ok(value) => {
-            crate::db::commit_transaction(conn, "commit media reconciliation repair transaction")?;
-            Ok(value)
-        }
-        Err(error) => {
-            drop(conn.execute_batch("ROLLBACK"));
-            Err(error)
-        }
-    }
+    crate::db::finish_transaction(
+        conn,
+        operation(),
+        "commit media reconciliation repair transaction",
+    )
 }
 
 fn repair_orphan(

@@ -3,6 +3,7 @@
 use super::LOG_TARGET;
 use crate::error::{AppError, Result};
 use crate::middleware::validate_csrf;
+use anyhow::Context as _;
 use axum::{
     body::Body,
     extract::{Multipart, Request},
@@ -29,11 +30,7 @@ const PUBLIC_MULTIPART_AGGREGATE_MAX_BYTES: usize = 512 * 1024 * 1024;
 // documented 512 MiB aggregate field-data allowance. The route-level limiter
 // applies before Multer can buffer a malformed preamble or field-header block.
 /// Maximum complete request body accepted by public multipart posting routes.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) const PUBLIC_MULTIPART_REQUEST_MAX_BYTES: usize =
+pub(in crate::server) const PUBLIC_MULTIPART_REQUEST_MAX_BYTES: usize =
     PUBLIC_MULTIPART_AGGREGATE_MAX_BYTES + 4 * 1024 * 1024;
 /// Maximum preamble or per-field header envelope retained by the multipart parser.
 const PUBLIC_MULTIPART_ENVELOPE_MAX_BYTES: usize = 64 * 1024;
@@ -48,22 +45,14 @@ const PUBLIC_MULTIPART_MAX_FIELDS: usize = 64;
 // more precise, but this avoids indefinite request-slot pinning without breaking
 // normal large LAN uploads.
 /// Public upload timeout used by this handler.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) const PUBLIC_UPLOAD_TIMEOUT: Duration = Duration::from_mins(10);
+pub(in crate::server) const PUBLIC_UPLOAD_TIMEOUT: Duration = Duration::from_mins(10);
 
 /// Rejects malformed multipart preambles and field-header blocks before Multer
 /// can retain a request-sized buffer while searching for their delimiters.
 ///
 /// The wrapped body remains fully streaming: only parser state and the boundary
 /// matcher are retained here, and field data is passed through unchanged.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) async fn enforce_public_multipart_envelope(
+pub(in crate::server) async fn enforce_public_multipart_envelope(
     mut request: Request,
     next: Next,
 ) -> Result<Response> {
@@ -533,11 +522,7 @@ async fn read_text_field(
         .map_err(|_error| AppError::BadRequest("Multipart text field is not valid UTF-8.".into()))
 }
 
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) async fn discard_unknown_multipart_field(
+pub(in crate::server) async fn discard_unknown_multipart_field(
     mut field: axum::extract::multipart::Field<'_>,
 ) -> Result<()> {
     let mut total = 0usize;
@@ -641,6 +626,23 @@ async fn discard_rejected_upload_field(
     complete
 }
 
+/// Create and reopen a guarded file off the executor. The writer has its own
+/// offset, so verification can start at the beginning after the final flush.
+pub(super) async fn temporary_upload(
+    prefix: &'static str,
+) -> Result<(tempfile::NamedTempFile, tokio::fs::File)> {
+    crate::middleware::data_access::spawn_blocking(move || {
+        let temp = tempfile::Builder::new()
+            .prefix(prefix)
+            .tempfile()
+            .context("Create temporary upload")?;
+        let writer = temp.reopen().context("Reopen temporary upload")?;
+        Ok((temp, tokio::fs::File::from_std(writer)))
+    })
+    .await
+    .context("Temporary upload task failed")?
+}
+
 async fn stream_field_to_temp_file(
     mut field: axum::extract::multipart::Field<'_>,
     max_bytes: usize,
@@ -649,14 +651,7 @@ async fn stream_field_to_temp_file(
     media_upload_gate: &crate::middleware::MediaUploadGate,
     media_upload_guard: &mut Option<crate::middleware::MediaUploadGuard>,
 ) -> Result<TempUpload> {
-    let temp_file = tempfile::Builder::new()
-        .prefix("rustchan-upload-")
-        .tempfile()
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Create temp upload file: {e}")))?;
-    let std_file = temp_file
-        .reopen()
-        .map_err(|e| AppError::Internal(anyhow::anyhow!("Reopen temp upload file: {e}")))?;
-    let mut file = tokio::fs::File::from_std(std_file);
+    let (temp_file, mut file) = temporary_upload("rustchan-upload-").await?;
     let mut sniff_bytes = Vec::with_capacity(MIME_SNIFF_BYTES);
     let mut size_bytes = 0usize;
 
@@ -766,22 +761,14 @@ async fn read_upload_field(
     Ok(Some((upload, fname)))
 }
 
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) struct TempUpload {
+pub(in crate::server) struct TempUpload {
     pub temp_file: tempfile::NamedTempFile,
     pub sniff_bytes: Vec<u8>,
     pub size_bytes: usize,
 }
 
 /// Parsed fields from a post/thread creation multipart form.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) struct PostFormData {
+pub(in crate::server) struct PostFormData {
     /// Permit acquired before the first non-empty media byte is staged.
     pub media_upload_guard: Option<crate::middleware::MediaUploadGuard>,
     pub csrf_verified: bool,
@@ -810,11 +797,7 @@ pub(crate) struct PostFormData {
 }
 
 /// Request resources and a bounded draft retained even when parsing fails.
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) struct PostMultipartContext<'a> {
+pub(in crate::server) struct PostMultipartContext<'a> {
     /// Existing concurrency gate held while upload bytes are staged or discarded.
     pub media_upload_gate: &'a crate::middleware::MediaUploadGate,
     /// Escaped at rendering; records only bounded recoverable user controls.
@@ -946,18 +929,10 @@ async fn recover_upload_parse_error<T>(
 /// Drain all fields from a multipart form into [`PostFormData`].
 /// `csrf_cookie` is the value from the browser cookie for CSRF verification.
 #[expect(
-    clippy::cognitive_complexity,
-    reason = "the multipart parser keeps per-field size and duplicate checks at one input boundary"
-)]
-#[expect(
     clippy::too_many_lines,
     reason = "all multipart field limits and duplicate checks must remain at one input boundary"
 )]
-#[expect(
-    clippy::redundant_pub_crate,
-    reason = "intake items retain their existing crate visibility through the handlers facade"
-)]
-pub(crate) async fn parse_post_multipart(
+pub(in crate::server) async fn parse_post_multipart(
     mut multipart: Multipart,
     csrf_cookie: Option<&str>,
     max_image_size: usize,

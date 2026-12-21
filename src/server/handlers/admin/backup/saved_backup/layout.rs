@@ -218,7 +218,9 @@ pub(in crate::server::handlers::admin::backup) fn sha256_hex_for_file(
     sha256_hex_for_reader(&mut file)
 }
 
-pub(super) fn sha256_hex_for_reader<R: Read>(reader: &mut R) -> Result<String> {
+pub(in crate::server::handlers::admin::backup) fn sha256_hex_for_reader<R: Read>(
+    reader: &mut R,
+) -> Result<String> {
     let mut hasher = Sha256::new();
     let mut buffer = vec![0u8; 64 * 1024].into_boxed_slice();
     loop {

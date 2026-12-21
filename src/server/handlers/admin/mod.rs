@@ -99,7 +99,17 @@ fn require_admin_session_with_name(
     Ok((admin_id, name))
 }
 
-/// Check CSRF using the cookie jar. Returns error on mismatch.
+/// Absent or expired cookies are anonymous. A failed lookup is not an access decision.
+pub(super) fn has_admin_session(
+    conn: &rusqlite::Connection,
+    session_id: Option<&str>,
+) -> Result<bool> {
+    let Some(sid) = session_id else {
+        return Ok(false);
+    };
+    Ok(db::get_session(conn, sid)?.is_some())
+}
+
 /// Verify admin session from a session ID string.
 /// For use inside `spawn_blocking` closures where we have an open connection.
 pub(in crate::server::handlers) fn require_admin_session_sid(
