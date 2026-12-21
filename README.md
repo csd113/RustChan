@@ -159,13 +159,15 @@ output does not print the onion address. The operator can view the instance's
 own onion address in the authenticated admin panel or interactive dashboard;
 onion discovery may advertise that service address to clients.
 
-**Ban and moderation identifiers stay on your instance.** RustChan keeps keyed
+**Ban and moderation identifiers are stored locally.** RustChan keeps keyed
 identifiers derived from client addresses or per-stream Tor tokens in the
-instance's own database. RustChan does not send them to the project or to a
-third-party service. They are not raw IP addresses or Tor tokens. They are used
+instance's own database. RustChan does not automatically send them to the
+project or to a third-party service. They are not raw IP addresses or Tor tokens. They are used
 for bans and related local features, including moderation history and some
 participation controls, so they can link activity within that instance.
-Existing logs, database records and backups are not retroactively changed.
+Administrator-created full-site and board backups can include these identifiers.
+Treat those archives as private. Existing logs, database records and backups
+are not retroactively changed.
 Reverse proxies and hosting providers have their own logging policies outside
 RustChan's control.
 
