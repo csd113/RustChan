@@ -159,10 +159,12 @@ output does not print the onion address. The operator can view the instance's
 own onion address in the authenticated admin panel or interactive dashboard;
 onion discovery may advertise that service address to clients.
 
-**Moderation data is separate from logs.** RustChan currently stores keyed
-identifiers derived from client addresses or per-stream Tor tokens for some
-moderation and participation features, including bans and post history. These
-are not raw addresses or tokens, but they can link activity within an instance.
+**Ban and moderation identifiers stay on your instance.** RustChan keeps keyed
+identifiers derived from client addresses or per-stream Tor tokens in the
+instance's own database. RustChan does not send them to the project or to a
+third-party service. They are not raw IP addresses or Tor tokens. They are used
+for bans and related local features, including moderation history and some
+participation controls, so they can link activity within that instance.
 Existing logs, database records and backups are not retroactively changed.
 Reverse proxies and hosting providers have their own logging policies outside
 RustChan's control.
