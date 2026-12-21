@@ -28,7 +28,11 @@ fn log_http_failure(
     latency: std::time::Duration,
     _span: &tracing::Span,
 ) {
-    tracing::error!(target: "server", %error, latency_ms = latency.as_millis(), "request failed");
+    let status = match error {
+        tower_http::classify::ServerErrorsFailureClass::StatusCode(code) => Some(code.as_u16()),
+        tower_http::classify::ServerErrorsFailureClass::Error(_) => None,
+    };
+    tracing::error!(target: "server", ?status, latency_ms = latency.as_millis(), "request failed");
 }
 
 /// Build the complete application router around shared state and transport mode.
@@ -116,7 +120,6 @@ pub(in crate::server) fn build_router(state: AppState, direct_https: bool) -> Ro
                     tracing::debug_span!(target: LOG_TARGET,
                         "http",
                         method = %request.method(),
-                        path = %request.uri().path().chars().take(256).collect::<String>(),
                     )
                 })
                 .on_response(

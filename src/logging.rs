@@ -266,15 +266,7 @@ fn extract_component(target: &str) -> &str {
 /// Maps a tracing target to its compact display component.
 fn display_component(target: &str) -> String {
     if is_tor_target(target) {
-        match extract_component(target) {
-            "bootstrap" | "dirmgr" | "state" | "sqlite" => "tor-dir".to_owned(),
-            "guard" | "guardmgr" => "tor-net".to_owned(),
-            "chanmgr" => "tor-chan".to_owned(),
-            "circmgr" | "mgr" | "reactor" => "tor-circ".to_owned(),
-            "hspool" | "publish" | "descriptor" => "onion".to_owned(),
-            "config" => "tor-cfg".to_owned(),
-            other => other.to_owned(),
-        }
+        "tor".to_owned()
     } else {
         extract_component(target).to_owned()
     }

@@ -1,8 +1,8 @@
 //! Event-field normalization and bounded Tor warning coalescing.
 
 use super::extract_component;
-use std::fmt;
 use std::time::{Duration, Instant};
+use std::{fmt, sync::LazyLock};
 use tracing::field::{Field, Visit};
 use tracing::{Event, Level};
 use tracing_subscriber::fmt::format::Writer;
@@ -91,10 +91,7 @@ fn is_tor_component(component: &str) -> bool {
 
 /// Returns whether a tracing target belongs to Arti or another Tor crate.
 pub(super) fn is_tor_target(target: &str) -> bool {
-    target == "arti_client"
-        || target.starts_with("arti_client::")
-        || target.starts_with("tor_")
-        || target.starts_with("tor-")
+    target.starts_with("arti_") || target.starts_with("tor_") || target.starts_with("tor-")
 }
 
 /// Uppercases an initial ASCII lowercase letter without changing other text.
@@ -232,6 +229,24 @@ fn scrub_tor_value(value: &str) -> String {
     out
 }
 
+/// Removes textual network identifiers before they reach any log sink.
+fn redact_network_identifiers(value: &str) -> String {
+    static NETWORK_IDENTIFIERS: LazyLock<Option<regex::Regex>> = LazyLock::new(|| {
+        regex::Regex::new(
+            r"(?i)[a-z2-7]{16,56}\.onion|(?:[0-9]{1,3}\.){3}[0-9]{1,3}|[0-9a-f.]*:[0-9a-f.]*:[0-9a-f:.]*",
+        )
+        .ok()
+    });
+    NETWORK_IDENTIFIERS.as_ref().map_or_else(
+        || "[redacted log value]".to_owned(),
+        |pattern| {
+            pattern
+                .replace_all(value, "[redacted network identifier]")
+                .into_owned()
+        },
+    )
+}
+
 /// Normalizes one structured log field for human-readable output.
 fn normalize_field_value(name: &str, value: &str) -> String {
     if let Some(duration) = normalize_duration(value) {
@@ -246,12 +261,26 @@ fn normalize_field_value(name: &str, value: &str) -> String {
         return format!("{value} ms");
     }
 
-    scrub_tor_value(value)
+    redact_network_identifiers(&scrub_tor_value(value))
 }
 
 /// Returns whether an empty or redundant structured field should be omitted.
 fn should_hide_field(name: &str, value: &str) -> bool {
-    (matches!(value, "" | "<missing>")
+    matches!(
+        name,
+        "peer"
+            | "ip_hash_prefix"
+            | "user_agent"
+            | "headers"
+            | "peer_addr"
+            | "remote_addr"
+            | "client_ip"
+            | "ip"
+            | "ip_hash"
+            | "onion_address"
+            | "forwarded"
+            | "x_forwarded_for"
+    ) || (matches!(value, "" | "<missing>")
         && matches!(name, "content_type" | "content_length" | "mime" | "path"))
         || (name == "guard" && value == "[scrubbed]")
 }
@@ -642,7 +671,19 @@ pub(super) fn prepare_event_fields(
     {
         return None;
     }
-    (!should_suppress_event(target, &fields)).then_some(fields)
+    if should_suppress_event(target, &fields) {
+        return None;
+    }
+    if is_tor_target(target) {
+        if !matches!(*event.metadata().level(), Level::WARN | Level::ERROR) {
+            return None;
+        }
+        // Dependency events may contain arbitrary relay, circuit or stream details.
+        // Keep only the presence and severity of a warning or error.
+        fields.message = Some("Tor subsystem reported a problem".to_owned());
+        fields.fields.clear();
+    }
+    Some(fields)
 }
 
 /// Writes normalized event fields in the shared human-readable format.

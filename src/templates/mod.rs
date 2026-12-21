@@ -632,21 +632,6 @@ pub fn fmt_ts_short(ts: i64) -> String {
     )
 }
 
-#[must_use]
-/// Extracts the first supported embedded-media thumbnail URL from post text.
-/// Used by catalog and board-index summaries when the OP has no uploaded file.
-pub fn embed_thumb_from_body(body: &str) -> Option<String> {
-    for token in body.split_whitespace() {
-        let clean = token.trim_end_matches(['.', ',', ')', ';', '\'']);
-        if let Some((embed_type, id)) = crate::utils::sanitize::extract_video_embed(clean)
-            && embed_type == "youtube"
-        {
-            return Some(format!("https://img.youtube.com/vi/{id}/mqdefault.jpg"));
-        }
-    }
-    None
-}
-
 // Pagination helper
 #[must_use]
 /// Renders previous and next links for a paginated collection.

@@ -50,8 +50,6 @@ pub(in crate::server) async fn add_ban(
                 .saturating_add(h.min(87_600).saturating_mul(3600))
         });
 
-    let ip_hash_log = form.ip_hash.chars().take(8).collect::<String>();
-
     crate::middleware::data_access::spawn_blocking({
         let pool = state.db.clone();
         move || -> Result<()> {
@@ -68,12 +66,11 @@ pub(in crate::server) async fn add_ban(
                 "ban",
                 None,
                 "",
-                &format!("ip_hash={}… reason={}", ip_hash_log, form.reason),
+                "Ban added.",
             ) {
                 tracing::error!(
                     target: "admin",
                     admin_id,
-                    ip_hash_prefix = %ip_hash_log,
                     error = %error,
                     "Ban completed without audit-log record"
                 );
@@ -193,7 +190,7 @@ pub(in crate::server) async fn admin_ban_and_delete(
             }
             db::add_ban(&tx, ip_hash, &reason, expires_at).map(|_ban_id| ())?;
             db::log_mod_action(&tx, admin_id, &admin_name, "ban", "ban", None, &board_short,
-                &format!("inline ban — ip_hash={}… reason={reason}", ip_hash.chars().take(8).collect::<String>()))?;
+                "Inline ban added.")?;
             let deleted = if post.is_op {
                 db::delete_thread_verified(&tx, post.thread_id)?
             } else {
@@ -280,8 +277,7 @@ pub(in crate::server) async fn accept_appeal(
             let conn = pool.get()?;
             let (admin_id, admin_name) =
                 super::require_admin_session_with_name(&conn, session_id.as_deref())?;
-            let ip_hash = db::accept_ban_appeal(&conn, form.appeal_id)?;
-            let ip_hash_prefix = ip_hash.chars().take(16).collect::<String>();
+            let _previous_identity = db::accept_ban_appeal(&conn, form.appeal_id)?;
             if let Err(error) = db::log_mod_action(
                 &conn,
                 admin_id,
@@ -290,10 +286,7 @@ pub(in crate::server) async fn accept_appeal(
                 "ban",
                 None,
                 "",
-                &format!(
-                    "appeal {} — ip_hash={ip_hash_prefix} unbanned",
-                    form.appeal_id
-                ),
+                &format!("Appeal {} accepted and ban removed.", form.appeal_id),
             ) {
                 tracing::error!(
                     target: "admin",
@@ -617,15 +610,9 @@ pub(in crate::server) async fn admin_ip_report(
                 ));
             }
 
-            let report_reason = format!(
-                "{reason}\n\nHashed IP: {ip_hash}\nIP history: /admin/ip/{ip_hash}",
-                reason = reason,
-                ip_hash = form.ip_hash,
-            );
             let reporter_hash = format!("admin:{admin_id}");
-            let submission = db::file_report(&conn, form.post_id, &report_reason, &reporter_hash)?;
+            let submission = db::file_report(&conn, form.post_id, &reason, &reporter_hash)?;
             if matches!(submission, db::ReportSubmission::Filed) {
-                let ip_hash_prefix = form.ip_hash.chars().take(16).collect::<String>();
                 if let Err(error) = db::log_mod_action(
                     &conn,
                     admin_id,
@@ -634,7 +621,7 @@ pub(in crate::server) async fn admin_ip_report(
                     "report",
                     Some(form.post_id),
                     &board.short_name,
-                    &format!("ip_hash={ip_hash_prefix} report filed"),
+                    "Moderation report filed.",
                 ) {
                     tracing::error!(
                         target: "admin",

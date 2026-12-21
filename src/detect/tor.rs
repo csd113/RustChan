@@ -291,8 +291,8 @@ pub(crate) fn detect_tor(
                     }
                     tracing::warn!(target: "rustchan::detect", "Tor: Arti exited cleanly");
                 }
-                Err(e) => {
-                    tracing::error!(target: "rustchan::detect", error = %e, attempt, "Tor: fatal error");
+                Err(_) => {
+                    tracing::error!(target: "rustchan::detect", attempt, "Tor: fatal error");
                 }
             }
 
@@ -330,16 +330,12 @@ async fn run_arti(
     slots: &Arc<tokio::sync::Semaphore>,
     cancel: &CancellationToken,
 ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-    // Resolve the same private paths for configuration and diagnostics.
+    // Resolve the private directories for configuration.
     let cache_dir = crate::config::runtime_tor_cache_dir();
     let state_dir = crate::config::runtime_tor_state_dir();
     let config = TorClientConfigBuilder::from_directories(&state_dir, &cache_dir).build()?;
-    let service_key_dir = crate::config::runtime_tor_hidden_service_keys_dir();
     tracing::info!(
         target: "rustchan::detect",
-        cache_dir  = %cache_dir.display(),
-        state_dir  = %state_dir.display(),
-        key_dir    = %service_key_dir.display(),
         "Tor: bootstrapping — first run downloads ~2 MB of directory data"
     );
 
@@ -370,8 +366,6 @@ async fn run_arti(
     // Configurable nicknames distinguish instances that share Arti state.
     tracing::info!(
         target: "rustchan::detect",
-        nickname = %crate::config::CONFIG.tor_service_nickname,
-        key_dir = %service_key_dir.display(),
         "Tor: launching onion service"
     );
     let svc_config = OnionServiceConfigBuilder::default()
@@ -411,7 +405,6 @@ async fn run_arti(
 
     tracing::info!(
         target: "rustchan::detect",
-        local_target = %local_addr,
         max_streams,
         "Tor: onion address available; publication is monitored separately"
     );
@@ -470,26 +463,9 @@ async fn run_arti(
 }
 
 // Onion address publication
-/// Announce service activation, write the onion address to shared state, and
-/// print the TTY banner when the full-screen TUI is inactive.
-///
-/// Activation logs omit the address at every level. The terminal dashboard,
-/// eligible TTY banner and admin panel display the full address from shared state.
+/// Keep the service endpoint for explicit operator views and Onion-Location.
 async fn publish_onion_address(onion_name: &str, onion_address: &RwLock<Option<String>>) {
-    tracing::debug!(target: "rustchan::detect", "Tor: onion address available");
-    tracing::info!(target: "rustchan::detect", "Tor: onion address available; external reachability unverified");
-
     *onion_address.write().await = Some(onion_name.to_owned());
-
-    // When the full-screen TUI is active the dashboard shows the onion address
-    // on its next render tick.  Printing the banner box here would corrupt the
-    // alternate screen, so we skip it.  In non-TUI mode (piped/systemd) or when
-    // the user is on a plain TTY without the TUI, print the full box as before.
-    if crate::logging::is_tty() && !crate::logging::is_tui_active() {
-        crate::logging::console_print_raw(&format!(
-            "\nOnion address: http://{onion_name}\nPublication pending; external reachability is unverified.\n\n"
-        ));
-    }
 }
 
 /// Spawns one bounded proxy task for an accepted Tor stream.
@@ -510,14 +486,7 @@ fn spawn_tor_stream_proxy(
                 STATUS.lock().last_forward_failure = Some(Instant::now());
                 tracing::error!(
                     target: "rustchan::detect",
-                    error = %e,
                     "Tor: cannot reach local HTTP server — is axum running?"
-                );
-            } else {
-                tracing::debug!(
-                    target: "rustchan::detect",
-                    error = %e,
-                    "Tor: stream closed"
                 );
             }
         }

@@ -22,7 +22,7 @@ pub(super) const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; \
      script-src-elem 'self'; \
      script-src-attr 'none'; \
      style-src 'self' 'unsafe-inline'; \
-     img-src 'self' data: blob: https://img.youtube.com; \
+     img-src 'self' data: blob:; \
      media-src 'self' blob:; \
      font-src 'self'; \
      connect-src 'self'; \

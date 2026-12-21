@@ -40,14 +40,12 @@ pub(super) async fn track_requests(
 
     let req_id = uuid::Uuid::new_v4().to_string();
     let method = req.method().clone();
-    let path = req.uri().path().chars().take(256).collect::<String>();
     let mut req = req;
     let _previous_request_id = req.extensions_mut().insert(req_id.clone());
     let span = tracing::info_span!(target: LOG_TARGET,
         "request",
         req_id = %req_id,
         method = %method,
-        path  = %path,
     );
 
     {

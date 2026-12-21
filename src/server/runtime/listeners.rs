@@ -378,7 +378,7 @@ async fn run_https_static(
 /// Keep failed connection diagnostics separate from the listener admission loop.
 #[cfg(feature = "tls-acme")]
 fn log_acme_connection_failure(error: &tokio::task::JoinError) {
-    tracing::warn!(target: "server", %error, "ACME HTTPS connection task failed");
+    tracing::warn!(target: "server", cancelled = error.is_cancelled(), "ACME HTTPS connection task failed");
 }
 
 // HTTPS listener (ACME / Let's Encrypt path)
@@ -433,48 +433,38 @@ async fn run_https_acme(
                     match accepted {
                         Ok(Some(start)) => {
                             let Ok(handshake) = tokio::time::timeout(Duration::from_secs(15), start.into_stream(server_cfg)).await else { return; };
-                            match handshake {
-                                Ok(tls_stream) => {
-                                    // Convert the futures-io TLS stream back to a
-                                    // tokio-io stream so TokioIo / hyper can use it.
-                                    let io = TokioIo::new(tls_stream.compat());
-                                    // hyper::service::service_fn requires Fn (not FnMut), but
-                                    // Tower's Service::call takes &mut self. Clone the router
-                                    // per-request — axum::Router is Arc-backed so this is cheap.
-                                    let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
-                                        let (mut parts, body) = req.into_parts();
-                                        let _previous_value = parts.extensions.insert(axum::extract::ConnectInfo(peer_addr));
-                                        let request = axum::extract::Request::from_parts(
-                                            parts,
-                                            axum::body::Body::new(body),
-                                        );
-                                        svc.clone().call(request)
-                                    });
-                                    let mut builder = auto::Builder::new(TokioExecutor::new());
-                                    configure_http_limits(&mut builder);
-                                    let connection_result = builder.serve_connection(io, svc).await;
-                                    if let Err(e) = connection_result {
-                                        tracing::debug!(
-                                            target: "server",
-                                            peer = %peer_addr,
-                                            error = %e,
-                                            "ACME HTTPS connection error"
-                                        );
-                                    }
+                            if let Ok(tls_stream) = handshake {
+                                // Convert the futures-io TLS stream back to a
+                                // tokio-io stream so TokioIo / hyper can use it.
+                                let io = TokioIo::new(tls_stream.compat());
+                                // hyper::service::service_fn requires Fn (not FnMut), but
+                                // Tower's Service::call takes &mut self. Clone the router
+                                // per-request — axum::Router is Arc-backed so this is cheap.
+                                let svc = hyper::service::service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                                    let (mut parts, body) = req.into_parts();
+                                    let _previous_value = parts.extensions.insert(axum::extract::ConnectInfo(peer_addr));
+                                    let request = axum::extract::Request::from_parts(
+                                        parts,
+                                        axum::body::Body::new(body),
+                                    );
+                                    svc.clone().call(request)
+                                });
+                                let mut builder = auto::Builder::new(TokioExecutor::new());
+                                configure_http_limits(&mut builder);
+                                let connection_result = builder.serve_connection(io, svc).await;
+                                if connection_result.is_err() {
+                                    tracing::debug!(
+                                        target: "server",
+                                        "ACME HTTPS connection error"
+                                    );
                                 }
-                                Err(e) => tracing::debug!(
-                                    target: "server",
-                                    peer = %peer_addr,
-                                    error = %e,
-                                    "TLS handshake failed"
-                                ),
+                            } else {
+                                tracing::debug!(target: "server", "TLS handshake failed");
                             }
                         }
                         Ok(None) => { /* ACME challenge — handled internally, no action needed */ }
-                        Err(e)   => tracing::debug!(
+                        Err(_)   => tracing::debug!(
                             target: "server",
-                            peer = %peer_addr,
-                            error = %e,
                             "ACME acceptor error"
                         ),
                     }

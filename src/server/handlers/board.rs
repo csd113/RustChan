@@ -222,15 +222,15 @@ pub(super) fn xhr_post_error_response(error: AppError) -> Result<Response> {
             StatusCode::SERVICE_UNAVAILABLE,
             "The server is temporarily busy. Please try again in a moment.",
         ),
-        AppError::Internal(error) => {
-            tracing::error!(target: LOG_TARGET, "Internal error during XHR post submission: {:?}", error);
+        AppError::Internal(_) => {
+            tracing::error!(target: LOG_TARGET, "Internal error during XHR post submission");
             xhr_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "An internal error occurred.",
             )
         }
-        AppError::Tls(message) => {
-            tracing::error!(target: LOG_TARGET, "TLS error during XHR post submission: {message}");
+        AppError::Tls(_) => {
+            tracing::error!(target: LOG_TARGET, "TLS error during XHR post submission");
             xhr_error_response(
                 StatusCode::INTERNAL_SERVER_ERROR,
                 "A TLS configuration error occurred.",

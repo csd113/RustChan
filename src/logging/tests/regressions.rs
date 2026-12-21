@@ -122,8 +122,8 @@ fn check_routing(route: Route) -> Result<()> {
                 "dependency target stays out of the main log"
             );
             ensure!(
-                dependency_file.contains("[onion   ] Tor: Failed"),
-                "Tor rewriting and component remain intact"
+                dependency_file.contains("[tor     ] Tor subsystem reported a problem"),
+                "Tor warnings preserve a generic component and severity"
             );
             vec![dependency_file]
         }
@@ -150,8 +150,8 @@ fn check_routing(route: Route) -> Result<()> {
         );
         ensure!(output.contains("[WARN ]"), "warning level remains visible");
         ensure!(
-            output.contains("Failed to upload descriptor: timeout exceeded - attempts: 1"),
-            "message and normalized fields remain intact"
+            output.contains("Tor subsystem reported a problem") && !output.contains("descriptor"),
+            "Tor warning payloads and fields are not forwarded"
         );
     }
     Ok(())
@@ -268,5 +268,31 @@ fn log_tail_discards_a_partial_line_without_a_newline() -> Result<()> {
         truncated && tail.is_empty(),
         "a partial credential line must be discarded"
     );
+    Ok(())
+}
+
+#[test]
+fn client_addresses_and_tor_details_do_not_reach_any_sink() -> Result<()> {
+    let fixture = Fixture::new();
+    tracing::dispatcher::with_default(&fixture.dispatch, || {
+        tracing::warn!(target: "server", peer = "192.0.2.42", "Failed for [2001:db8::b]:443");
+        tracing::warn!(target: "tor_proto::channel", "Relay guard relay_secret at 203.0.113.7");
+        tracing::warn!(target: "server", "Invalid Host testtesttesttest.onion");
+    });
+    for capture in [fixture.terminal, fixture.main_file, fixture.dependency_file] {
+        let output = capture.text()?;
+        ensure!(
+            [
+                "192.0.2.42",
+                "2001:db8::b",
+                "relay_secret",
+                "203.0.113.7",
+                "testtesttesttest.onion"
+            ]
+            .iter()
+            .all(|identifier| !output.contains(identifier)),
+            "a private network identifier escaped into a log"
+        );
+    }
     Ok(())
 }

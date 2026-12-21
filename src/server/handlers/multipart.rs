@@ -414,7 +414,7 @@ fn multipart_read_error(
     let message = error.to_string();
     let lower = message.to_ascii_lowercase();
     if error_chain_contains(error, PUBLIC_MULTIPART_ENVELOPE_LIMIT_MARKER) {
-        tracing::warn!(target: LOG_TARGET, context, error = %message, "multipart envelope exceeded parser limit");
+        tracing::warn!(target: LOG_TARGET, context, "multipart envelope exceeded parser limit");
         return AppError::UploadTooLarge("Multipart field envelope is too large.".into());
     }
     if lower.contains("body write aborted")
@@ -423,9 +423,9 @@ fn multipart_read_error(
         || lower.contains("early eof")
         || lower.contains("unexpected eof")
     {
-        tracing::warn!(target: LOG_TARGET, context, error = %message, "client disconnected during multipart upload");
+        tracing::warn!(target: LOG_TARGET, context, "client disconnected during multipart upload");
     } else {
-        tracing::warn!(target: LOG_TARGET, context, error = %message, "multipart parsing failed");
+        tracing::warn!(target: LOG_TARGET, context, "multipart parsing failed");
     }
     AppError::BadRequest(message)
 }

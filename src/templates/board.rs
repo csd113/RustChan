@@ -5,9 +5,8 @@ use crate::utils::sanitize::escape_html;
 use std::collections::{HashMap, HashSet};
 
 use super::{
-    base_layout, base_layout_with_preferences, compress_modal_script, embed_thumb_from_body,
-    fmt_ts, fmt_ts_short, live_site_name, live_site_subtitle, render_pagination,
-    report_modal_script, urlencoding_simple,
+    base_layout, base_layout_with_preferences, compress_modal_script, fmt_ts, fmt_ts_short,
+    live_site_name, live_site_subtitle, render_pagination, report_modal_script, urlencoding_simple,
 };
 
 // Site index (board list)
@@ -350,11 +349,7 @@ fn render_catalog_media_thumb(
     alt: &str,
     fallback_text: &str,
 ) -> String {
-    let img_src = if src.starts_with("http://") || src.starts_with("https://") {
-        src.to_owned()
-    } else {
-        format!("/boards/{src}")
-    };
+    let img_src = format!("/boards/{src}");
     format!(
         r#"<img class="{class_name}" src="{src}" loading="lazy" decoding="async" alt="{alt}" data-media-thumb="1">
 <div class="catalog-thumb-fallback media-thumb-fallback" hidden>{fallback_text}</div>"#,
@@ -369,23 +364,7 @@ fn render_catalog_media_thumb(
 fn render_catalog_thumb(thread: &Thread) -> String {
     let badges = super::thread::render_thread_state_badges(thread.sticky, thread.locked);
     let media = thread.op_thumb.as_ref().map_or_else(
-        || {
-            thread
-                .op_body
-                .as_deref()
-                .and_then(embed_thumb_from_body)
-                .map_or_else(
-                    || r#"<div class="catalog-no-image">no img</div>"#.to_owned(),
-                    |embed_thumb| {
-                        render_catalog_media_thumb(
-                            "catalog-thumb embed-catalog-thumb",
-                            &embed_thumb,
-                            "video thumbnail",
-                            "no img",
-                        )
-                    },
-                )
-        },
+        || r#"<div class="catalog-no-image">no img</div>"#.to_owned(),
         |thumb| render_catalog_media_thumb("catalog-thumb", thumb, "", "no img"),
     );
 
@@ -1139,17 +1118,6 @@ fn render_thread_summary(
                 board = escape_html(board_short),
                 tid = t.id,
                 th = escape_html(thumb),
-                badges = thread_state_badges
-            ),
-        );
-    } else if let Some(embed_thumb) = t.op_body.as_deref().and_then(embed_thumb_from_body) {
-        crate::templates::append_html(
-            &mut html,
-            format_args!(
-                r#"<div class="file-container thread-summary-thumb-wrap"><a href="/{board}/thread/{tid}"><img class="thumb embed-index-thumb" src="{src}" loading="lazy" decoding="async" alt="video thumbnail"></a>{badges}</div>"#,
-                board = escape_html(board_short),
-                tid = t.id,
-                src = escape_html(&embed_thumb),
                 badges = thread_state_badges
             ),
         );

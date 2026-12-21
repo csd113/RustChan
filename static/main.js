@@ -4424,24 +4424,14 @@ if (window.visualViewport) {
     var preview = document.createElement('button');
     preview.type = 'button';
     preview.className = 'media-preview';
-    preview.title = 'click to open embed';
     preview.setAttribute('aria-expanded', 'false');
 
-    if (type === 'youtube') {
-      var img = document.createElement('img');
-      img.className = 'thumb embed-thumb';
-      img.loading = 'lazy';
-      img.decoding = 'async';
-      img.alt = 'video thumbnail';
-      // mqdefault is 16:9; hqdefault is 4:3 and often includes padded whitespace.
-      img.src = 'https://img.youtube.com/vi/' + id + '/mqdefault.jpg';
-      preview.appendChild(img);
-    } else if (type === 'streamable') {
-      var ph = document.createElement('div');
-      ph.className = 'thumb embed-placeholder-thumb';
-      ph.innerHTML = '&#9654; streamable';
-      preview.appendChild(ph);
-    }
+    var ph = document.createElement('div');
+    ph.className = 'thumb embed-placeholder-thumb';
+    ph.textContent = type === 'youtube' ? 'YouTube' : 'Streamable';
+    preview.title = 'Load video from an external provider';
+    preview.setAttribute('aria-label', 'Load video from ' + ph.textContent);
+    preview.appendChild(ph);
 
     var overlay = document.createElement('div');
     overlay.className = 'media-expand-overlay';

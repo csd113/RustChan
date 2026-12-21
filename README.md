@@ -149,6 +149,30 @@ the default Forest theme, fictional conversations, and original sample artwork.
 Uploads depend on site and board settings. See [media support](docs/media-capabilities.md)
 for supported formats and preview limits.
 
+## Privacy and network behavior
+
+RustChan does not include visitor telemetry, analytics, or background calls to
+report visitor activity. Application, terminal and dependency logs do not record
+client IP addresses, forwarded client addresses, or Tor network identifiers such
+as relay addresses, circuits or individual stream identities. Headless status
+output does not print the onion address. The operator can view the instance's
+own onion address in the authenticated admin panel or interactive dashboard;
+onion discovery may advertise that service address to clients.
+
+**Moderation data is separate from logs.** RustChan currently stores keyed
+identifiers derived from client addresses or per-stream Tor tokens for some
+moderation and participation features, including bans and post history. These
+are not raw addresses or tokens, but they can link activity within an instance.
+Existing logs, database records and backups are not retroactively changed.
+Reverse proxies and hosting providers have their own logging policies outside
+RustChan's control.
+
+Tor and ACME perform their normal network operations when enabled. Generated
+native settings enable Tor; Docker defaults to Tor off.
+The administrator's explicit release check fetches public GitHub release
+metadata without sending visitor data. Third-party video players load only
+after the reader clicks; the provider then receives that browser's connection.
+
 ## Documentation
 
 Start with the setup guide. The other guides cover tasks you may need later.

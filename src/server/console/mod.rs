@@ -277,7 +277,7 @@ pub(super) fn print_plain(stats: &ChanStats) {
         },
     );
     crate::logging::console_print_raw(&format!(
-        "[RustChan] HTTP/HTTPS {} (external health unverified); DB {} logical / {} disk; sample age {age}; tasks {tasks}; media {} failed; Tor {}; onion {}{}\n",
+        "[RustChan] HTTP/HTTPS {} (external health unverified); DB {} logical / {} disk; sample age {age}; tasks {tasks}; media {} failed; Tor {}{}\n",
         if stats.runtime_ready {
             "BOUND"
         } else {
@@ -287,10 +287,6 @@ pub(super) fn print_plain(stats: &ChanStats) {
         widgets::fmt_bytes(stats::database_footprint(stats)),
         stats.operator.media_failed,
         stats.tor.phase.label(),
-        stats
-            .onion_address
-            .as_deref()
-            .map_or_else(|| "unavailable".to_owned(), telemetry::display_text),
         if stats.collection_error.is_some() || stats.operator.error.is_some() {
             "; collection DEGRADED"
         } else {
