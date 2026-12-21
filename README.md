@@ -151,6 +151,11 @@ for supported formats and preview limits.
 
 ## Privacy and network behavior
 
+RustChan has no feature that reports visitor IP addresses or other identifying
+connection data to government agencies, the project, or services outside the
+operator's hosting setup. This describes what the app sends, not what a hosting
+provider, reverse proxy, or administrator may collect or share.
+
 RustChan does not include visitor telemetry, analytics, or background calls to
 report visitor activity. Application, terminal and dependency logs do not record
 client IP addresses, forwarded client addresses, or Tor network identifiers such
