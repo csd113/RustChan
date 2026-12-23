@@ -1024,15 +1024,32 @@ fn verify_db_snapshot_schema(
     })?;
     restore_database::validate_full_restore_db_trust_boundary(&conn)?;
     restore_database::recompute_restored_post_body_html(&conn)?;
-    let mut statement = conn.prepare("SELECT file_path, thumb_path, audio_file_path FROM posts")?;
+    let mut statement = conn.prepare(
+        "SELECT file_path, audio_file_path, thumb_path, media_processing_state FROM posts",
+    )?;
     let rows = statement.query_map([], |row| {
-        Ok([row.get::<_, Option<String>>(0)?, row.get(1)?, row.get(2)?])
+        Ok((
+            [row.get::<_, Option<String>>(0)?, row.get(1)?],
+            row.get::<_, Option<String>>(2)?,
+            row.get::<_, String>(3)?,
+        ))
     })?;
     for row in rows {
-        for path in row?.into_iter().flatten().filter(|path| !path.is_empty()) {
+        let (originals, thumbnail, state) = row?;
+        // Finished pruning keeps the original paths but removes their files.
+        // Thumbnails and unfinished prunes still need every referenced file.
+        let originals_required = state != crate::db::MEDIA_ORIGINAL_PRUNED;
+        let references = originals
+            .into_iter()
+            .map(|path| (path, originals_required))
+            .chain([(thumbnail, true)]);
+        for (path, required) in references {
+            let Some(path) = path.filter(|path| !path.is_empty()) else {
+                continue;
+            };
             let board = safety::validate_restored_media_path(&path, "Backup database media")?;
             let (logical, _) = runtime_upload_path_to_logical(&board, &path)?;
-            if !files.contains_key(&logical) {
+            if required && !files.contains_key(&logical) {
                 return Err(AppError::BadRequest(format!(
                     "Backup is missing media referenced by its database: {path}"
                 )));

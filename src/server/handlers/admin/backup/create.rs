@@ -26,6 +26,10 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
+#[cfg(test)]
+#[path = "tests/pruned_media.rs"]
+mod tests;
+
 #[expect(
     clippy::too_many_lines,
     reason = "snapshot, manifest, payload publication, and cleanup share one fail-closed backup operation"

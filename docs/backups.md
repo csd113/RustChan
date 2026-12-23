@@ -99,8 +99,9 @@ disk space for archive conversion, staged files, and a live-database safety copy
 An I/O failure must not publish an incomplete backup.
 
 Saved full backups are marked verified after payload checksum, database,
-restored-post-body, and referenced-media checks. These checks do not replace an
-independent recovery test.
+restored-post-body, and referenced-media checks. Originals already removed by
+active media size pruning may be absent. Their thumbnails and all other referenced
+media must be present. These checks do not replace an independent recovery test.
 
 ## Interrupted restore recovery
 
