@@ -11,6 +11,8 @@ working branch and are not part of the latest published download.
   a rejected post on a board or thread page.
 - Backup downloads release temporary files when the stream closes. Restores
   reject duplicate upload fields and deletion checks the saved backup's identity.
+- Saved full backups work again after media pruning removes an original file.
+  Missing thumbnails and other required media still stop the backup.
 - Shutdown waits for outstanding database work and reports failed tasks or
   incomplete checkpoints. FFmpeg cancellation also closes its output readers.
 - Post numbers in board previews and search results open the right page of
