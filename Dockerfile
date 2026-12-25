@@ -1,6 +1,8 @@
 # syntax=docker/dockerfile:1
 
 FROM rust:1.100.0-trixie AS builder
+RUN rustup toolchain install 1.101.0 --profile minimal \
+    && rustup default 1.101.0
 WORKDIR /build
 ARG CARGO_BUILD_JOBS=2
 ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}

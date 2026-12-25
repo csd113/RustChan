@@ -15,8 +15,8 @@ before starting a large behavior or architecture change.
 ## Build and run
 
 Install Git, [Rust through rustup](https://rustup.rs), and your platform's native
-build tools. The checkout, CI, and native release builds use **Rust 1.100.1**.
-The supported minimum remains **1.100.0**, which the Docker builder currently uses.
+build tools. The checkout, CI, and native release builds use **Rust 1.101.0**.
+The supported minimum is also **1.101.0**, which the Docker builder installs and selects.
 Linux needs a C/C++ build toolchain; macOS needs Xcode Command Line Tools; Windows
 MSVC builds need the Visual Studio C++ build tools and Windows SDK.
 
